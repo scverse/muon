@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning][].
 [keep a changelog]: https://keepachangelog.com/
 [semantic versioning]: https://semver.org/
 
-## [0.2.2] (Unreleased)
+## [0.2.2]
 
 ### Added
 
@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning][].
 ### Fixed
 
 - `prot.pp.clr` now also works if the input has an integer dtype.
+- fix handling of misaligned modalities when plotting global embeddings with modality-specific metadata.
 
 ## [0.2.1]
 

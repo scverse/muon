@@ -52,7 +52,8 @@ def _get_values(
             # Avoid numpy conversion of uint indices to float
             m = m.astype(int)
             values = pd.Series(dtype=pd.core.dtypes.cast.convert_dtypes(vec), index=pd.RangeIndex(len(m)))
-            values.iloc[m[m > 0] - 1] = vec
+            mask = m > 0
+            values.iloc[mask] = vec[m[mask] - 1]
             return values.array
         return vec
 
