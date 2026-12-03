@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from contextlib import suppress
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 import pandas as pd
@@ -13,7 +13,8 @@ from anndata import AnnData
 from matplotlib.axes import Axes
 from mudata import MuData
 
-from ._hv import _scanpy_preset_is_v2, reject_v2_options, v2_embedding, v2_scatter
+from . import _hv
+from ._hv import _scanpy_preset_is_v2, reject_v2_options, v2_embedding
 from .utils import _get_values
 
 if TYPE_CHECKING:
@@ -22,9 +23,11 @@ if TYPE_CHECKING:
 #
 # Scatter
 #
+# `scatter` and `hv_init` depend on scanpy's preset, as in `scanpy.pl`: with `ScanpyV2Preview` they have scanpy's new
+# signatures and return HoloViews plots, otherwise `scatter` is the matplotlib-based function below (see `__getattr__`).
 
 
-def scatter(
+def _scatter_v1(
     data: AnnData | MuData,
     x: str | None = None,
     y: str | None = None,
@@ -37,12 +40,14 @@ def scatter(
     | None = None,
     gene_symbols: str | Mapping[str, str | None] | None = None,
     **kwargs,
-) -> Axes | list[Axes] | hv.Scatter | hv.Layout | None:
+) -> Axes | list[Axes] | None:
     """Scatter plot along observations or variables axes.
 
     Variables in each modality can be referenced, e.g. ``"rna:X_pca"``.
 
-    See :func:`scanpy.pl.scatter` for details.
+    See :func:`scanpy.pl.scatter` for details. With scanpy's ``ScanpyV2Preview`` preset, ``muon.pl.scatter`` is a
+    different function with scanpy's new signature ``scatter(data, /, kdims, vdims=(), *, color=None)``, and
+    :func:`muon.pl.hv_init` returns the accessor to build ``kdims`` and ``color`` with.
 
     Args:
         data: MuData or AnnData object
@@ -64,17 +69,6 @@ def scatter(
         for arg in ("use_raw", "layers", "gene_symbols"):
             if isinstance(localvars[arg], Mapping):
                 raise ValueError(f"`{arg}` can only be a dictionary if `data` is a `MuData` object.")
-        if _scanpy_preset_is_v2():
-            reject_v2_options(use_raw=use_raw)
-            return v2_scatter(
-                data,
-                x,
-                y,
-                color,
-                layers=cast("str | tuple[str, str, str] | None", layers),
-                gene_symbols=cast("str | None", gene_symbols),
-                **kwargs,
-            )
         return sc.pl.scatter(data, x=x, y=y, color=color, use_raw=use_raw, layers=layers, **kwargs)
 
     if isinstance(layers, str | Mapping) or layers is None:
@@ -107,8 +101,6 @@ def scatter(
     # Note that use_raw and layers are not provided to the plotting function
     # as the corresponding values were fetched from individual modalities
     # and are now stored in .obs
-    if _scanpy_preset_is_v2():
-        return v2_scatter(ad, x, y, color, **kwargs)
     retval = sc.pl.scatter(ad, x=x, y=y, color=color, **kwargs)
     if color is not None:
         try:
@@ -116,6 +108,19 @@ def scatter(
         except KeyError:
             pass
     return retval
+
+
+def __getattr__(name: str) -> Any:
+    """Resolve ``scatter`` and ``hv_init`` by scanpy's preset, like ``scanpy.pl`` does."""
+    if name == "scatter":
+        return _hv.v2_scatter if _scanpy_preset_is_v2() else _scatter_v1
+    if name == "hv_init":
+        if _scanpy_preset_is_v2():
+            return _hv.v2_hv_init
+        msg = "`muon.pl.hv_init` needs scanpy's preset: `sc.settings.preset = sc.Preset.ScanpyV2Preview`."
+        raise AttributeError(msg)
+    msg = f"module {__name__!r} has no attribute {name!r}"
+    raise AttributeError(msg)
 
 
 #

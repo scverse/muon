@@ -11,11 +11,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
 
     import holoviews as hv
     from anndata import AnnData
     from anndata.acc import AdAcc, AdRef
+    from hv_anndata import AdDim
+    from mudata import MuData
+    from mudata.acc import MuAcc
 
 
 def _scanpy_preset_is_v2() -> bool:
@@ -25,16 +28,6 @@ def _scanpy_preset_is_v2() -> bool:
     preset_enum = getattr(sc, "Preset", None)  # scanpy versions without presets have no `Preset`
     v2 = getattr(preset_enum, "ScanpyV2Preview", None)
     return v2 is not None and getattr(sc.settings, "preset", None) is v2
-
-
-def _layer_triple(layers: str | tuple[str, str, str] | None) -> tuple[str | None, str | None, str | None]:
-    """Expand ``layers`` as ``scanpy.pl.scatter`` does: a single name stands for x, y and the colour."""
-    if layers is None or isinstance(layers, str):
-        return (layers, layers, layers)
-    if len(layers) != 3 or not all(isinstance(layer, str) for layer in layers):
-        msg = "`layers` must be a layer name or a tuple of three layer names for AnnData input."
-        raise ValueError(msg)
-    return layers
 
 
 def _v2_ref(ad: AnnData, A: AdAcc, key: str, layer: str | None, gene_symbols: str | None) -> AdRef:
@@ -98,31 +91,40 @@ def _v2_options(plot: hv.Scatter | hv.Layout, options: dict[str, object]) -> hv.
     return plot
 
 
-def v2_scatter(
-    ad: AnnData,
-    x: str | None,
-    y: str | None,
-    color: str | Sequence[str] | None = None,
-    layers: str | tuple[str, str, str] | None = None,
-    gene_symbols: str | None = None,
-    **kwargs: object,
-) -> hv.Scatter | hv.Layout:
-    """Counterpart of ``scanpy.pl.scatter(ad, x=x, y=y, color=color)`` under the ``ScanpyV2Preview`` preset.
+def v2_hv_init(*backends: str | None) -> MuAcc[AdRef]:
+    """Counterpart of ``scanpy.pl.hv_init`` that returns an accessor for a :class:`~mudata.MuData`.
 
-    ``x``, ``y`` and ``color`` are ``.obs`` columns or variable names; ``layers`` are the layers variables are read
-    from for x, y and the colour (``.X`` by default) and ``gene_symbols`` is the ``.var`` column variable names are
-    looked up in. Extra keyword arguments are HoloViews options, not matplotlib ones.
+    Registers the ``hv-anndata`` interface and initializes a HoloViews backend, like ``scanpy.pl.hv_init``, but returns
+    ``hv_anndata.MA``, a :class:`~mudata.acc.MuAcc` whose references address a ``MuData``, e.g.
+    ``A.mod["rna"].X[:, "gene"]`` or ``A.obs["x"]``. Data from a modality is aligned to the global observations, so
+    modalities with missing or reordered observations plot correctly. For a plain ``AnnData``, use the ``AdAcc``
+    returned by ``scanpy.pl.hv_init``.
+    """
+    import scanpy as sc
+    from hv_anndata import MA
+
+    sc.pl.hv_init(*backends)
+    return MA
+
+
+def v2_scatter(
+    data: AnnData | MuData,
+    /,
+    kdims: Collection[AdDim],
+    vdims: Collection[AdDim] = (),
+    *,
+    color: AdDim | Collection[AdDim] | None = None,
+) -> hv.Scatter | hv.Layout:
+    """Counterpart of ``scanpy.pl.scatter`` under the ``ScanpyV2Preview`` preset, with the same signature.
+
+    ``kdims`` are the two accessor references to plot, ``vdims`` additional values to carry along (e.g. for the hover
+    tool) and ``color`` one or several references to colour by. Get references from :func:`muon.pl.hv_init`, e.g.
+    ``A.mod["rna"].X[:, "gene"]`` or ``A.obs["column"]``.
     """
     import scanpy as sc
 
-    if x is None or y is None:
-        msg = "`x` and `y` are required with scanpy's ScanpyV2Preview preset."
-        raise ValueError(msg)
-    layer_x, layer_y, layer_color = _layer_triple(layers)
-    A = sc.pl.hv_init(None)  # registers the AnnData interface; does not load a plotting backend
-    kdims = [_v2_ref(ad, A, x, layer_x, gene_symbols), _v2_ref(ad, A, y, layer_y, gene_symbols)]
-    color_refs = _v2_refs(ad, A, color, layer_color, gene_symbols)
-    return _v2_options(sc.pl.scatter(ad, kdims, color=color_refs), kwargs)
+    sc.pl.hv_init(None)  # registers the interface; does not load a plotting backend
+    return _v2_options(sc.pl.scatter(data, kdims, vdims, color=color), {})
 
 
 def v2_embedding(
