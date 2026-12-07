@@ -9,16 +9,16 @@ minimum_pre_commit_version: 2.16.0
 exclude: ^src/muon/atac/_ref/jaspar/
 repos:
   - repo: https://github.com/biomejs/pre-commit
-    rev: 53e7cebd064fffb1ad6fe11d5309e5348017ae32 # frozen: v2.6.9
+    rev: 3ca35879979221bf1f403d65f2243655a4da388f # frozen: v2.6.10
     hooks:
       - id: biome-format
         exclude: ^\.cruft\.json$ # inconsistent indentation with cruft - file never to be modified manually.
   - repo: https://github.com/jolars/panache-pre-commit
-    rev: v3.20.0
+    rev: 4822c73a9465f72c7a64ef436c25b15115514c9e # frozen: v3.20.0
     hooks:
       - id: panache-format
   - repo: https://github.com/tox-dev/pyproject-fmt
-    rev: 57a6a0179af6096bc1f791cf92d4b0c3aaa84c41 # frozen: v2.31.3
+    rev: 6047d757bd7d8cf96bb6abdad75b15edd93f489b # frozen: v2.31.4
     hooks:
       - id: pyproject-fmt
   - repo: https://github.com/astral-sh/ruff-pre-commit
