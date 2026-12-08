@@ -12,6 +12,7 @@ import seaborn as sns
 from anndata import AnnData
 from matplotlib.axes import Axes
 from mudata import MuData
+from scipy.sparse import issparse
 
 from ._hv import _scanpy_preset_is_v2, reject_v2_options, v2_embedding, v2_scatter
 from .utils import _get_values
@@ -97,7 +98,9 @@ def scatter(
                 {color: _get_values(data, color, use_raw=use_raw, layer=clayers[2], gene_symbols=gene_symbols)}
             )
         else:
-            color_obs = _get_values(data, color, use_raw=use_raw, layer=clayers[2], gene_symbols=gene_symbols)
+            color_obs = cast(
+                pd.DataFrame, _get_values(data, color, use_raw=use_raw, layer=clayers[2], gene_symbols=gene_symbols)
+            )
 
         color_obs.index = data.obs_names
         obs = pd.concat([obs, color_obs], axis=1, ignore_index=False)
@@ -178,7 +181,7 @@ def embedding(
         basis = "X_" + basis
 
     if basis in data.obsm:
-        adata = data
+        adata: AnnData | MuData = data
         basis_mod = basis
     else:
         # basis is not a joint embedding
@@ -229,11 +232,14 @@ def embedding(
     keys = color
 
     varidx = {}
-    for m, mod in data.mod.items():
-        if layer[m] is not None and use_raw[m]:
-            raise ValueError("use_raw cannot be True when a layer is specified.")
+    for m, mdata in data.mod.items():
+        if use_raw[m]:
+            if layer[m] is not None:
+                raise ValueError("use_raw cannot be True when a layer is specified.")
+            if mdata.raw is None:
+                raise ValueError(f"use_raw=True but raw is None for modality {m}.")
 
-        var = mod.var if not use_raw[m] else mod.raw.var
+        var = mdata.var if not use_raw[m] else mdata.raw.var  # type:ignore[union-attr]
         varidx[m] = var.index if gene_symbols[m] is None else pd.Index(var[gene_symbols[m]])
 
     # Fetch respective features
@@ -255,11 +261,13 @@ def embedding(
                     if keys_in_mod[m][i]:
                         mod_key_modifier[k] = k_clean
 
-        for m, mod in data.mod.items():
+        for m, mdata in data.mod.items():
             if np.sum(keys_in_mod[m]) > 0:
                 mod_keys = [mod_key_modifier[k] for i, k in enumerate(keys) if keys_in_mod[m][i]]
                 obs = obs.join(
-                    sc.get.obs_df(mod, keys=mod_keys, layer=layer[m], use_raw=use_raw[m], gene_symbols=gene_symbols[m]),
+                    sc.get.obs_df(
+                        mdata, keys=mod_keys, layer=layer[m], use_raw=use_raw[m], gene_symbols=gene_symbols[m]
+                    ),
                     how="left",
                 )
 
@@ -324,7 +332,7 @@ def histogram(
     if isinstance(keys, str):
         keys = [keys]
 
-    obs: pd.DataFrame = data.obs
+    obs = cast(pd.DataFrame, data.obs)
     obs_keys = [i for i in keys if i in obs.columns]
     var_keys = [i for i in keys if i in data.var.index.values]
     if len(obs_keys) + len(var_keys) != len(keys):
@@ -343,7 +351,7 @@ def histogram(
 
         for m, m_bool in keys_in_mod.items():
             if isinstance(data, MuData):
-                adata = data.mod[m]
+                adata = cast(AnnData, data.mod[m])
             if np.sum(m_bool) > 0:
                 # Some keys in this modality
                 mod_keys = np.array(keys)[keys_in_mod[m]]
@@ -353,9 +361,8 @@ def histogram(
                 else:
                     x = adata[:, mod_keys].X
 
-                to_array = getattr(x, "toarray", None)
-                x = to_array() if callable(to_array) else x
-                x_df = pd.DataFrame(x, index=adata.obs_names, columns=mod_keys)
+                x = x.toarray() if issparse(x) else x  # type:ignore[union-attr]
+                x_df = pd.DataFrame(x, index=adata.obs_names, columns=mod_keys)  # type:ignore[arg-type]
                 df = pd.concat([df, x_df], axis=1)
 
     # Handle sns.distplot deprecation and sns.histplot addition

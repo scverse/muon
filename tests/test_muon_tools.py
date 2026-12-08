@@ -1,8 +1,9 @@
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 
 import h5py
 import numpy as np
+import pandas as pd
 import pytest
 from anndata import AnnData
 from mudata import MuData
@@ -29,7 +30,7 @@ def mdata(rng: np.random.Generator) -> MuData:
     mdata.obs["group"] = rng.choice((0, 1), size=mdata.n_obs)
     mdata.obs["group_cat"] = mdata.obs["group"].astype("category")
     mdata["y1"].obs["group"] = rng.choice((0, 1), size=mdata["y1"].n_obs)
-    mdata["y1"].obs["group_cat"] = mdata["y1"].obs["group"].astype("category")
+    mdata["y1"].obs["group_cat"] = cast(pd.DataFrame, mdata["y1"].obs)["group"].astype("category")
     return mdata
 
 
@@ -71,7 +72,7 @@ def test_mofa_groups(
     mdata: MuData, group_col: str, use_adata: bool, use_obs: Literal["union", "intersection"] | None, filepath_hdf5: str
 ) -> None:
     if use_adata:
-        mdata = mdata["y1"]
+        mdata = mdata["y1"]  # type:ignore[assignment]
 
     mu.tl.mofa(
         mdata,
@@ -115,10 +116,10 @@ def test_mofa_groups(
 @pytest.mark.parametrize("use_adata", (False, True))
 def test_mofa_groups_no_inplace_modification(mdata: MuData, group_col: str, use_adata: bool, filepath_hdf5: str):
     if use_adata:
-        mdata = mdata["y1"]
-        X = mdata.X.copy()
+        mdata = mdata["y1"]  # type:ignore[assignment]
+        X = mdata.X.copy()  # type:ignore[attr-defined]
     else:
-        Xs = {modname: mod.X.copy() for modname, mod in mdata.mod.items()}
+        Xs = {modname: mod.X.copy() for modname, mod in mdata.mod.items()}  # type:ignore[union-attr]
     mu.tl.mofa(mdata, groups_label=group_col, n_factors=10, quiet=True, verbose=False, outfile=filepath_hdf5)
     if use_adata:
         assert np.all(X == mdata.X)
@@ -129,7 +130,7 @@ def test_mofa_groups_no_inplace_modification(mdata: MuData, group_col: str, use_
 
 @pytest.mark.parametrize("group_col", ("view", "view_cat"))
 def test_mofa_views(mdata_views: MuData, group_col: str, filepath_hdf5: str) -> None:
-    Xs = {modname: mod.X.copy() for modname, mod in mdata_views.mod.items()}
+    Xs = {modname: mod.X.copy() for modname, mod in mdata_views.mod.items()}  # type:ignore[union-attr]
     mu.tl.mofa(
         mdata_views,
         groups_label=group_col,
@@ -166,7 +167,7 @@ def test_mofa_views(mdata_views: MuData, group_col: str, filepath_hdf5: str) -> 
 
 @pytest.mark.parametrize("group_col", ("view", "view_cat"))
 def test_mofa_views_no_inplace_modification(mdata_views: MuData, group_col: str, filepath_hdf5: str) -> None:
-    Xs = {modname: mod.X.copy() for modname, mod in mdata_views.mod.items()}
+    Xs = {modname: mod.X.copy() for modname, mod in mdata_views.mod.items()}  # type:ignore[union-attr]
     mu.tl.mofa(mdata_views, groups_label=group_col, n_factors=10, quiet=True, verbose=False, outfile=filepath_hdf5)
     for modname, X in Xs.items():
         assert np.all(X == mdata_views.mod[modname].X)

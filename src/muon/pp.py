@@ -2,7 +2,7 @@ import warnings
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from functools import reduce
 from importlib.metadata import version
-from typing import Literal
+from typing import Literal, cast
 
 import numpy as np
 from anndata import AnnData
@@ -21,6 +21,8 @@ from scipy.sparse import (
     isspmatrix_csc,
     isspmatrix_csr,
     linalg,
+    sparray,
+    spmatrix,
 )
 from scipy.spatial.distance import cdist
 from scipy.special import softmax
@@ -32,7 +34,7 @@ if Version(version("scanpy")) < Version("1.10"):
 
     _compute_connectivities_umap = lambda *args, **kwargs: __compute_connectivities_umap(*args, **kwargs)[1]
 else:
-    from scanpy.neighbors._connectivity import (  # type: ignore[no-redef]
+    from scanpy.neighbors._connectivity import (  # type:ignore[no-redef]
         umap as _compute_connectivities_umap,
     )
 
@@ -117,7 +119,7 @@ def _sparse_csr_fast_knn_(N: int, indptr: np.ndarray, indices: np.ndarray, data:
     knn_data = np.zeros((N * n_neighbors,), dtype=data.dtype)
 
     # mypy does not consider numba's prange iterable
-    for i in prange(indptr.size - 1):  # type: ignore[attr-defined]
+    for i in prange(indptr.size - 1):  # type:ignore[attr-defined]
         start = indptr[i]
         end = indptr[i + 1]
         cols = indices[start:end]
@@ -250,7 +252,7 @@ def l2norm(
         if copy:
             mdata = mdata.copy()
         for m, r, n in zip(mods, reps, pcs, strict=True):
-            _l2norm(mdata.mod[m], r, n)
+            _l2norm(cast(AnnData, mdata.mod[m]), r, n)
 
     return mdata if copy else None
 
@@ -381,7 +383,7 @@ def neighbors(
         ratioidx = np.where(observations.isin(observations1))[0]
         nparams1 = neighbors_params[mod1]
         X = reps[mod1]
-        neighbordistances = mdata.mod[mod1].obsp[nparams1["distances_key"]]
+        neighbordistances = cast(spmatrix | sparray, mdata.mod[mod1].obsp[nparams1["distances_key"]])
         nndistances = np.empty((neighbordistances.shape[0],), neighbordistances.dtype)
         # neighborsdistances is a sparse matrix, we can either convert to dense, or loop
         for i in range(neighbordistances.shape[0]):
@@ -463,7 +465,7 @@ def neighbors(
         logging.info(f"Calculating cell affinities for '{mod1} modality...")
         for i2, mod2 in enumerate(modalities):
             nparams2 = neighbors_params[mod2]
-            neighbordistances = mdata.mod[mod2].obsp[nparams2["distances_key"]]
+            neighbordistances = cast(spmatrix | sparray, mdata.mod[mod2].obsp[nparams2["distances_key"]])
             observations2 = observations1.intersection(mdata.mod[mod2].obs.index)
             Xidx = np.where(observations1.isin(observations2))[0]
             r = np.empty(shape=(len(observations2), X.shape[1]), dtype=neighbordistances.dtype)
@@ -572,7 +574,7 @@ def neighbors(
             def neighdist(cell, nz):
                 return -cdist(rep[None, cell, :], rep[nz, :], metric=metric)  # noqa: B023
 
-        for cell in range(len(fullidx)):
+        for cell in range(len(fullidx)):  # type:ignore[assignment]
             row = slice(neighbordistances.indptr[cell], neighbordistances.indptr[cell + 1])
             nz = neighbordistances.indices[row]
             neighbordistances.data[row] += np.exp(neighdist(cell, nz) / csigmas[cell]).squeeze() * weights[cell, i]
@@ -633,10 +635,10 @@ def intersect_obs(mdata: MuData) -> None:
             stacklevel=2,
         )
 
-    common_obs = reduce(np.intersect1d, [m.obs_names for m in mdata.mod.values()])
+    common_obs = reduce(lambda x, y: x.intersection(y), [m.obs_names for m in mdata.mod.values()])
 
     for mod in mdata.mod:
-        filter_obs(mdata.mod[mod], common_obs)
+        filter_obs(mdata.mod[mod], common_obs)  # type:ignore[arg-type]
 
     mdata.update_obs()
 
@@ -647,7 +649,10 @@ def intersect_obs(mdata: MuData) -> None:
 
 
 def _filter_attr(
-    data: AnnData | MuData, attr: Literal["obs", "var"], key: str | Sequence[str], func: Callable | None = None
+    data: AnnData | MuData,
+    attr: Literal["obs", "var"],
+    key: str | Sequence[str] | Sequence[bool] | np.ndarray[tuple[int], np.dtype[np.str_] | np.dtype[np.bool]],
+    func: Callable | None = None,
 ) -> None:
     """Filter observations or variables in-place.
 
@@ -707,9 +712,7 @@ def _filter_attr(
             raise ValueError(f"Column name from .{attr} or one of the {other}_names was expected but got {key}.")
     else:
         if func is None:
-            if np.array(key).dtype == bool:
-                subset = np.array(key)
-            else:
+            if (subset := np.asarray(key)).dtype != bool:
                 subset = names.isin(key)
         else:
             raise ValueError(f"When providing {attr}_names directly, func has to be None.")
@@ -738,9 +741,9 @@ def _filter_attr(
         # Subset layers
         for layername, layer in layers.items():
             if attr == "obs":
-                layers[layername] = layer[subset, :]
+                layers[layername] = layer[subset, :]  # type:ignore[index]
             else:
-                layers[layername] = layer[:, subset]
+                layers[layername] = layer[:, subset]  # type:ignore[index]
         data.layers = layers
 
         # Subset .X
@@ -764,7 +767,7 @@ def _filter_attr(
             data.filename = None
 
         # Subset raw - only when subsetting obs
-        if attr == "obs" and data.raw is not None:
+        if attr == "obs" and data.raw is not None and data.raw.X is not None:
             data.raw._X = data.raw.X[subset, :]
 
     else:
@@ -790,7 +793,7 @@ def _filter_attr(
             orig_attr = getattr(mod, attr).copy()
             mod_names = getattr(mod, f"{attr}_names")
             _filter_attr(mod, attr, mod_names[map_subset[attridx] - 1])
-            data.mod[m]._remove_unused_categories(orig_attr, getattr(mod, attr), mod.uns)
+            cast(AnnData, data.mod[m])._remove_unused_categories(orig_attr, getattr(mod, attr), mod.uns)
             maporder = np.argsort(map_subset[attridx])
             nobsmap = np.empty(maporder.size)
             nobsmap[maporder] = np.arange(1, maporder.size + 1)
@@ -800,7 +803,11 @@ def _filter_attr(
     return
 
 
-def filter_obs(data: AnnData | MuData, var: str | Sequence[str], func: Callable | None = None) -> None:
+def filter_obs(
+    data: AnnData | MuData,
+    var: str | Sequence[str] | Sequence[bool] | np.ndarray[tuple[int], np.dtype[np.str_] | np.dtype[np.bool]],
+    func: Callable | None = None,
+) -> None:
     """Filter observations (samples or cells) in-place using any column in .obs or in .X.
 
     Args:
@@ -816,7 +823,11 @@ def filter_obs(data: AnnData | MuData, var: str | Sequence[str], func: Callable 
     return
 
 
-def filter_var(data: AnnData | MuData, var: str | Sequence[str], func: Callable | None = None) -> None:
+def filter_var(
+    data: AnnData | MuData,
+    var: str | Sequence[str] | Sequence[bool] | np.ndarray[tuple[int], np.dtype[np.str_] | np.dtype[np.bool]],
+    func: Callable | None = None,
+) -> None:
     """Filter variables (features, e.g. genes) in-place using any column in .var or row in .X.
 
     Args:

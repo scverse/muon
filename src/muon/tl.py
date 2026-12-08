@@ -7,7 +7,7 @@ from time import strftime
 from types import MappingProxyType
 
 # from scanpy.neighbors import _compute_connectivities_umap
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from warnings import warn
 
 import h5py
@@ -28,7 +28,7 @@ try:
     from louvain.VertexPartition import MutableVertexPartition as LouvainMutableVertexPartition
 except ImportError:
 
-    class LouvainMutableVertexPartition:  # type: ignore[no-redef]  # noqa: D101
+    class LouvainMutableVertexPartition:  # type:ignore[no-redef]  # noqa: D101
         pass
 
     LouvainMutableVertexPartition.__module__ = "louvain.VertexPartition"
@@ -37,7 +37,7 @@ try:
     from leidenalg.VertexPartition import MutableVertexPartition as LeidenMutableVertexPartition
 except ImportError:
 
-    class LeidenMutableVertexPartition:  # type: ignore[no-redef]  # noqa: D101
+    class LeidenMutableVertexPartition:  # type:ignore[no-redef]  # noqa: D101
         pass
 
     LeidenMutableVertexPartition.__module__ = "leidenalg.VertexPartition"
@@ -359,7 +359,7 @@ def mofa(
         logging.info("Wrapping an AnnData object into an MuData container")
         mdata = MuData(data)
         # Modality name is used as a prefix by default
-        mdata.obs = data.obs
+        mdata.obs = cast(pd.DataFrame, data.obs)
     elif isinstance(data, MuData):
         if data.axis == -1:
             raise ValueError("MuData objects with `axis=-1` are not supported.")
@@ -490,7 +490,7 @@ def mofa(
             warping_ref = np.where(np.array(ent.data_opts["groups_names"]) == warping_ref)[0]
             if len(warping_ref) == 0:
                 raise KeyError(f"Expected 'warping_ref' for be a group name but there is no group {warping_ref}")
-            smooth_kwargs["warping_ref"] = warping_ref[0]  # type: ignore[index]
+            smooth_kwargs["warping_ref"] = warping_ref[0]  # type:ignore[index]
 
     # Add default options where they are not provided
     smooth_kwargs = {**smooth_kwargs_default, **smooth_kwargs}
@@ -550,8 +550,9 @@ def mofa(
             if groups_label:
                 z = pd.DataFrame(z, index=zs).loc[common_obs].to_numpy()
             # Set factor values outside of the obs intersection to nan
-            data.obsm["X_mofa"] = np.full((data.n_obs, z.shape[1]), np.nan)
-            data.obsm["X_mofa"][data.obs.index.isin(common_obs)] = z
+            arr = np.full((data.n_obs, z.shape[1]), np.nan)
+            arr[data.obs.index.isin(common_obs)] = z
+            data.obsm["X_mofa"] = arr
         else:
             if groups_label:
                 z = pd.DataFrame(z, index=zs).loc[mdata.obs.index.values].to_numpy()
@@ -573,8 +574,9 @@ def mofa(
 
     if use_var:
         # Set the weights of features that were not used to zero
-        data.varm["LFs"] = np.zeros(shape=(data.n_vars, w.shape[1]))
-        data.varm["LFs"][data.var[use_var].astype(bool)] = w
+        arr = np.zeros(shape=(data.n_vars, w.shape[1]))
+        arr[data.var[use_var].astype(bool)] = w
+        data.varm["LFs"] = arr
     else:
         data.varm["LFs"] = w
 

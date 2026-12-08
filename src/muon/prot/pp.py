@@ -1,5 +1,5 @@
 from collections.abc import Collection
-from typing import Literal
+from typing import Literal, cast
 from warnings import warn
 
 import numpy as np
@@ -72,7 +72,7 @@ def dsb(
         if data.mod["rna"].n_obs != data.mod["prot"].n_obs:
             raise ValueError("different numbers of cells in 'rna' and 'prot' modalities.")
 
-        log10umi = np.log10(np.asarray(data.mod["rna"].X.sum(axis=1)).squeeze() + 1)
+        log10umi = np.log10(np.asarray(data.mod["rna"].X.sum(axis=1)).squeeze() + 1)  # type: ignore[union-attr]
         empty_idx = np.where((log10umi >= min(*empty_counts_range)) & (log10umi < max(*empty_counts_range)))[0]
         cell_idx = np.where((log10umi >= min(*cell_counts_range)) & (log10umi < max(*cell_counts_range)))[0]
         cellidx = data.mod["prot"].obs_names[cell_idx]
@@ -93,7 +93,7 @@ def dsb(
     if isinstance(data, AnnData):
         cells = data
     elif isinstance(data, MuData) and "prot" in data.mod:
-        cells = data["prot"]
+        cells = cast(AnnData, data["prot"])
     else:
         raise TypeError("data must be an AnnData or a MuData object with 'prot' modality")
 
@@ -124,7 +124,7 @@ def dsb(
                 empty = empty[~empty.obs_names.isin(cells.obs_names)]
             else:
                 # data_raw is a MuData with 'rna' modality and empty_counts_range values are provided
-                log10umi = np.log10(np.asarray(data_raw.mod["rna"].X.sum(axis=1)).squeeze() + 1)
+                log10umi = np.log10(np.asarray(data_raw.mod["rna"].X.sum(axis=1)).squeeze() + 1)  # type: ignore[union-attr]
                 bc_umis = pd.DataFrame({"log10umi": log10umi}, index=data_raw.mod["rna"].obs_names)
                 empty_droplets = bc_umis.query(
                     f"log10umi >= {min(*empty_counts_range)} & log10umi < {max(*empty_counts_range)}"
@@ -143,8 +143,8 @@ def dsb(
     if data_raw is not None and cell_counts_range is not None:
         warn("cell_counts_range values are ignored since cells are provided in data", stacklevel=2)
 
-    empty_scaled = np.log(empty.X + pseudocount) if not issparse(empty.X) else np.log(empty.X.toarray() + pseudocount)
-    cells_scaled = np.log(cells.X + pseudocount) if not issparse(cells.X) else np.log(cells.X.toarray() + pseudocount)
+    empty_scaled = np.log(empty.X + pseudocount) if not issparse(empty.X) else np.log(empty.X.toarray() + pseudocount)  # type: ignore[operator,union-attr]
+    cells_scaled = np.log(cells.X + pseudocount) if not issparse(cells.X) else np.log(cells.X.toarray() + pseudocount)  # type: ignore[operator,union-attr]
 
     cells_scaled_dtype = cells_scaled.dtype
     cells_scaled = cells_scaled - empty_scaled.mean(axis=0, dtype=np.float64)

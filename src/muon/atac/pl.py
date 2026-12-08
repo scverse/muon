@@ -1,6 +1,7 @@
 import warnings
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
+from typing import cast
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -26,7 +27,9 @@ def _average_peaks(
     if average:
         avg_func = getattr(np, func)
 
-    matrix = adata.layers[layer] if layer else adata.raw.X if use_raw else adata.X
+    if use_raw and adata.raw is None:
+        raise ValueError("use_raw=True but raw is None.")
+    matrix = adata.layers[layer] if layer else adata.raw.X if use_raw else adata.X  # type: ignore[union-attr]
     if matrix is None:
         raise ValueError("No count matrix found in .X. Provide a `layer` or set `use_raw=True`.")
 
@@ -114,7 +117,7 @@ def embedding(
     if isinstance(data, AnnData):
         adata = data
     elif isinstance(data, MuData):
-        adata = data.mod["atac"]
+        adata = cast(AnnData, data.mod["atac"])
     else:
         raise TypeError("Expected AnnData or MuData object with 'atac' modality")
 
@@ -191,7 +194,7 @@ def dotplot(
     if isinstance(data, AnnData):
         adata = data
     elif isinstance(data, MuData):
-        adata = data.mod["atac"]
+        adata = cast(AnnData, data.mod["atac"])
     else:
         raise TypeError("Expected AnnData or MuData object with 'atac' modality")
 
@@ -213,7 +216,7 @@ def dotplot(
 
 
 def tss_enrichment(
-    data: AnnData, color: str | Sequence[str] | None = None, title: str = "TSS Enrichment", ax: Axes | None = None
+    data: AnnData, color: str | list[str] | None = None, title: str = "TSS Enrichment", ax: Axes | None = None
 ) -> None:
     """Plot relative enrichment scores around a TSS.
 
@@ -229,7 +232,7 @@ def tss_enrichment(
         if isinstance(color, str):
             color = [color]
 
-        obs: pd.DataFrame = data.obs
+        obs = cast(pd.DataFrame, data.obs)
         for name, group in obs.groupby(color):
             ad = data[group.index]
             _tss_enrichment_single(ad, ax, label=name)
@@ -282,7 +285,7 @@ def fragment_histogram(
     if isinstance(data, AnnData):
         adata = data
     elif isinstance(data, MuData):
-        adata = data.mod["atac"]
+        adata = cast(AnnData, data.mod["atac"])
     else:
         raise TypeError("Expected AnnData or MuData object with 'atac' modality")
 
@@ -291,7 +294,7 @@ def fragment_histogram(
 
     fragments["length"] = fragments.End - fragments.Start
     fragments.set_index(keys="Cell", inplace=True)
-    obs: pd.DataFrame = adata.obs
+    obs = cast(pd.DataFrame, adata.obs)
     if barcodes and barcodes in obs.columns:
         fragments = fragments.join(obs.set_index(barcodes), how="right")
     else:

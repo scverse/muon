@@ -46,14 +46,14 @@ def mdata(request: pytest.FixtureRequest) -> MuData:
 
 
 def test_global_obs(mdata: MuData) -> None:
-    assert len(_get_values(mdata, "global_trait")) == mdata.n_obs  # type: ignore[arg-type]
+    assert len(_get_values(mdata, "global_trait")) == mdata.n_obs  # type:ignore[arg-type]
 
 
 def test_common_obs(mdata: MuData) -> None:
     with pytest.raises(ValueError):
-        assert len(_get_values(mdata, "common_trait")) == mdata.n_obs  # type: ignore[arg-type]
-    assert len(_get_values(mdata, "mod1:common_trait")) == mdata.n_obs  # type: ignore[arg-type]
-    assert len(_get_values(mdata, "mod2:common_trait")) == mdata.n_obs  # type: ignore[arg-type]
+        assert len(_get_values(mdata, "common_trait")) == mdata.n_obs  # type:ignore[arg-type]
+    assert len(_get_values(mdata, "mod1:common_trait")) == mdata.n_obs  # type:ignore[arg-type]
+    assert len(_get_values(mdata, "mod2:common_trait")) == mdata.n_obs  # type:ignore[arg-type]
 
 
 def test_mod_obs(mdata: MuData) -> None:
@@ -66,16 +66,16 @@ def test_mod_obs(mdata: MuData) -> None:
     assert len(mod2_trait) == mdata.n_obs
 
     if mdata["mod1"].n_obs == mdata["mod2"].n_obs:
-        assert all(mod1_trait == "trait1")
-        assert all(mod2_trait == "trait2")
+        assert all(mod1_trait == "trait1")  # type:ignore[arg-type]
+        assert all(mod2_trait == "trait2")  # type:ignore[arg-type]
     else:
         print(mod1_trait)
-        assert all(mod1_trait[~pd.isnull(mod1_trait)] == "trait1")
-        assert all(mod2_trait[~pd.isnull(mod2_trait)] == "trait2")
+        assert all(mod1_trait[~pd.isnull(mod1_trait)] == "trait1")  # type:ignore[arg-type,index]
+        assert all(mod2_trait[~pd.isnull(mod2_trait)] == "trait2")  # type:ignore[arg-type,index]
 
 
 def test_var_name(mdata: MuData) -> None:
     var1_0 = mdata["mod1"].var_names[0]
     var2_0 = mdata["mod2"].var_names[0]
-    assert len(_get_values(mdata, var1_0)) == mdata.n_obs  # type: ignore[arg-type]
-    assert len(_get_values(mdata, var2_0)) == mdata.n_obs  # type: ignore[arg-type]
+    assert len(_get_values(mdata, var1_0)) == mdata.n_obs  # type:ignore[arg-type]
+    assert len(_get_values(mdata, var2_0)) == mdata.n_obs  # type:ignore[arg-type]

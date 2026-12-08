@@ -1,11 +1,12 @@
 import warnings
 from collections.abc import Iterable, Mapping
+from typing import cast
 
 import numpy as np
 import pandas as pd
-from anndata import AnnData
+from anndata import AnnData, Raw
 from mudata import MuData
-from scipy.sparse import sparray, spmatrix
+from scipy.sparse import issparse, sparray, spmatrix
 
 # Utility functions
 
@@ -111,9 +112,9 @@ def _get_values(
 
     # .obsm
     if obsm_key:
-        values = data.obsm[obsm_key][:, obsm_index - 1]
-        if isinstance(values, spmatrix | sparray):
-            values = values.toarray().squeeze()
+        values = data.obsm[obsm_key][:, obsm_index - 1]  # type:ignore[assignment]
+        if issparse(values):
+            values = values.toarray().squeeze()  # type:ignore[union-attr]
         return _maybe_apply_obsmap(values, obsmap)
 
     # .var_names
@@ -138,8 +139,10 @@ def _get_values(
         for m, mod in data.mod.items():
             if layer is not None and use_raw:
                 raise ValueError("use_raw cannot be True when a layer is specified.")
+            if use_raw and mod.raw is None:
+                raise ValueError(f"use_raw=True, but raw is None for modality {m}.")
 
-            var = mod.var if not use_raw else mod.raw.var
+            var = mod.var if not use_raw else cast(Raw, mod.raw).var
             varidx = var.index if gene_symbols is None else var[gene_symbols]
             key_in_mod[m] = key in varidx
 
@@ -169,29 +172,34 @@ def _get_values(
 
         if layer is not None:
             keysidx = (
-                data.var.index.get_indexer_for([key])
+                data.var.index.get_indexer_for([key])  # type:ignore[arg-type]
                 if gene_symbols is None
                 else np.nonzero(data.var[gene_symbols] == key)[0]
             )
             if len(keysidx) == 0 or keysidx == -1:
                 raise ValueError(f"Key {key} could not be found.")
-            values = data.layers[layer][:, keysidx[0]]  # type: ignore[index]
+            values = data.layers[layer][:, keysidx[0]]  # type:ignore[index, assignment]
             if len(keysidx) > 1:
                 warnings.warn(f"Key {key} is not unique in the index, using the first value...", stacklevel=2)
         elif use_raw:
+            if data.raw is None:
+                raise ValueError("use_raw=True, but raw is None.")
+            if data.raw.X is None:
+                raise ValueError("use_raw=True, but raw.X is None.")
+
             keysidx = (
-                data.raw.var.index.get_indexer_for([key])
+                data.raw.var.index.get_indexer_for([key])  # type:ignore[arg-type]
                 if gene_symbols is None
                 else np.nonzero(data.raw.var[gene_symbols] == key)[0]
             )
             if len(keysidx) == 0 or keysidx == -1:
                 raise ValueError(f"Key {key} could not be found.")
-            values = data.raw.X[:, keysidx[0]]
+            values = data.raw.X[:, keysidx[0]]  # type:ignore[assignment]
             if len(keysidx) > 1:
                 warnings.warn(f"Key {key} is not unique in the index, using the first value...", stacklevel=2)
         else:
             keysidx = (
-                data.var.index.get_indexer_for([key])
+                data.var.index.get_indexer_for([key])  # type:ignore[arg-type]
                 if gene_symbols is None
                 else np.nonzero(data.var[gene_symbols] == key)[0]
             )
@@ -200,7 +208,7 @@ def _get_values(
             x = data.X
             if x is None:
                 raise ValueError(f"Cannot retrieve the key {key}: .X is None.")
-            values = x[:, keysidx[0]]
+            values = x[:, keysidx[0]]  # type:ignore[assignment]
             if len(keysidx) > 1:
                 warnings.warn(f"Key {key} is not unique in the index, using the first value...", stacklevel=2)
 
