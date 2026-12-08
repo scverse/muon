@@ -69,9 +69,9 @@ dev = [
 ]
 test = [
   "anndata[lazy]",
-  "bokeh",                   # HoloViews backend used in the HoloViews tests
+  "bokeh",                     # HoloViews backend used in the HoloViews tests
   "coverage>=7.10",
-  "fast-array-utils>=1.2.3", # see https://github.com/scverse/muon/issues/174
+  "fast-array-utils>=1.2.3",   # see https://github.com/scverse/muon/issues/174
   "hv-anndata[mudata]>=0.1.5",
   "mudata>=0.4",               # understands the accessors of anndata.acc
   "muon[atac,mofa]",
