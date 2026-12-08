@@ -356,3 +356,26 @@ def test_pl_v2_tools_can_be_overridden(hv: ModuleType, scanpy_v2: None, mdata: M
 
     plot = mu.pl.embedding(mdata, basis="mod1:umap", color="condition", tools=["pan"])
     assert not any(isinstance(t, HoverTool) for t in hv.render(plot, backend="bokeh").tools)
+
+
+def test_pl_scatter_v2_misaligned_modality(hv: ModuleType, scanpy_v2: None) -> None:
+    """Cells that a modality lacks are gaps, and the others sit at their global position."""
+    import muon as mu
+
+    a = AnnData(np.arange(12, dtype="float32").reshape(6, 2))
+    a.obs_names = list("abcdef")
+    a.var_names = ["g0", "g1"]
+    b = AnnData(100 + np.arange(8, dtype="float32").reshape(4, 2))  # lacks cells b and e, and is reordered
+    b.obs_names = list("fcad")
+    b.var_names = ["h0", "h1"]
+    mdata = MuData({"a": a, "b": b})
+    assert list(mdata.obs_names) == list("abcdef")
+
+    A = mu.pl.hv_init()
+    plot = mu.pl.scatter(mdata, [A.mod["a"].X[:, "g0"], A.mod["b"].X[:, "h0"]])
+    x = np.ma.masked_invalid(plot.dimension_values(0))  # a gap is a mask or a NaN
+    y = np.ma.masked_invalid(plot.dimension_values(1))
+    np.testing.assert_array_equal(np.ma.getmaskarray(x), False)
+    np.testing.assert_array_equal(np.ma.getmaskarray(y), [False, True, False, False, True, False])
+    # b holds the cells f, c, a, d, with the values 100, 102, 104, 106 in its first column
+    np.testing.assert_allclose(y.compressed(), [104, 102, 106, 100])
