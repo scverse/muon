@@ -101,7 +101,12 @@ def v2_hv_init(*backends: str | None) -> MuAcc[AdRef]:
     returned by ``scanpy.pl.hv_init``.
     """
     import scanpy as sc
-    from hv_anndata import MA
+
+    try:
+        from hv_anndata import MA
+    except ImportError as e:  # `MA` needs hv-anndata 0.1.5 or newer, and its `mudata` extra
+        msg = "`muon.pl.hv_init` needs hv-anndata>=0.1.5 with its mudata extra: pip install 'hv-anndata[mudata]>=0.1.5'"
+        raise ImportError(msg) from e
 
     sc.pl.hv_init(*backends)
     return MA

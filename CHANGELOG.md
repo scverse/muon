@@ -14,8 +14,8 @@ and this project adheres to [Semantic Versioning][].
 
 - `pl.hv_init` (with the `ScanpyV2Preview` preset) initializes HoloViews like `scanpy.pl.hv_init`, but returns a
   `hv_anndata.MA` to build references for a `MuData`, e.g. `A.mod["rna"].X[:, "gene"]`. Modalities with missing or
-  reordered observations are aligned to the global observations. For a plain `AnnData`, use the accessor from
-  `scanpy.pl.hv_init`.
+  reordered observations are aligned to the global observations. This needs `hv-anndata>=0.1.5` with its `mudata`
+  extra. For a plain `AnnData`, use the accessor from `scanpy.pl.hv_init`.
 
 ### Changed
 
