@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
+    from typing import Literal
 
     import holoviews as hv
     from anndata import AnnData
@@ -91,7 +92,7 @@ def _v2_options(plot: hv.Scatter | hv.Layout, options: dict[str, object]) -> hv.
     return plot
 
 
-def v2_hv_init(*backends: str | None) -> MuAcc[AdRef]:
+def v2_hv_init(*backends: Literal["bokeh", "matplotlib", "plotly"] | None) -> MuAcc[AdRef]:
     """Counterpart of ``scanpy.pl.hv_init`` that returns an accessor for a :class:`~mudata.MuData`.
 
     Registers the ``hv-anndata`` interface and initializes a HoloViews backend, like ``scanpy.pl.hv_init``, but returns
