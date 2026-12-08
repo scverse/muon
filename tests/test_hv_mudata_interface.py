@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from types import ModuleType, SimpleNamespace
+from typing import cast
 
 import numpy as np
 import pandas as pd
@@ -84,8 +85,8 @@ def test_scatter(hv: ModuleType, mdata: MuData) -> None:
 
     plot = hv.Scatter(mdata, A.obsm["X_joint"][0], [A.obsm["X_joint"][1]])
     assert len(plot) == mdata.n_obs
-    np.testing.assert_allclose(plot.dimension_values(0), mdata.obsm["X_joint"][:, 0])
-    np.testing.assert_allclose(plot.dimension_values(1), mdata.obsm["X_joint"][:, 1])
+    np.testing.assert_allclose(plot.dimension_values(0), mdata.obsm["X_joint"][:, 0])  # type:ignore[arg-type]
+    np.testing.assert_allclose(plot.dimension_values(1), mdata.obsm["X_joint"][:, 1])  # type:ignore[arg-type]
 
 
 @pytest.mark.parametrize("column", ["condition", "score"])
@@ -154,7 +155,7 @@ def test_pl_embedding_v2(hv: ModuleType, scanpy_v2: None, mdata: MuData) -> None
 
     plot = mu.pl.embedding(mdata, basis="mod1:umap", color="condition")
     assert isinstance(plot, hv.Scatter)
-    np.testing.assert_allclose(plot.dimension_values(0), mdata.mod["mod1"].obsm["umap"][:, 0])
+    np.testing.assert_allclose(plot.dimension_values(0), mdata.mod["mod1"].obsm["umap"][:, 0])  # type:ignore[arg-type]
     assert list(plot.dimension_values(2)) == list(mdata.obs["condition"])
 
 
@@ -171,7 +172,7 @@ def test_pl_embedding_v2_feature_colour(hv: ModuleType, scanpy_v2: None, mdata: 
 
     plot = mu.pl.embedding(mdata, basis="mod1:umap", color="mod1_g0")
     assert isinstance(plot, hv.Scatter)
-    np.testing.assert_allclose(plot.dimension_values(2), mdata.mod["mod1"][:, "mod1_g0"].X.ravel())
+    np.testing.assert_allclose(plot.dimension_values(2), mdata.mod["mod1"][:, "mod1_g0"].X.ravel())  # type:ignore[union-attr]
 
 
 def test_pl_embedding_v2_several_colours(hv: ModuleType, scanpy_v2: None, mdata: MuData) -> None:
@@ -195,8 +196,8 @@ def test_pl_scatter_v2(hv: ModuleType, scanpy_v2: None, mdata: MuData) -> None:
 
     plot = mu.pl.scatter(mdata, x="mod1_g0", y="mod2_g0", color="condition")
     assert isinstance(plot, hv.Scatter)
-    np.testing.assert_allclose(plot.dimension_values(0), mdata.mod["mod1"][:, "mod1_g0"].X.ravel())
-    np.testing.assert_allclose(plot.dimension_values(1), mdata.mod["mod2"][:, "mod2_g0"].X.ravel())
+    np.testing.assert_allclose(plot.dimension_values(0), mdata.mod["mod1"][:, "mod1_g0"].X.ravel())  # type:ignore[union-attr]
+    np.testing.assert_allclose(plot.dimension_values(1), mdata.mod["mod2"][:, "mod2_g0"].X.ravel())  # type:ignore[union-attr]
 
 
 def test_pl_v2_options_are_holoviews_options(hv: ModuleType, scanpy_v2: None, mdata: MuData) -> None:
@@ -209,7 +210,7 @@ def test_pl_v2_options_are_holoviews_options(hv: ModuleType, scanpy_v2: None, md
 @pytest.fixture
 def adata(mdata: MuData) -> AnnData:
     """A plain AnnData with a categorical .obs column, a layer and a .var column of gene symbols."""
-    ad = mdata.mod["mod1"].copy()
+    ad = cast(AnnData, mdata.mod["mod1"]).copy()
     ad.obs["condition"] = pd.Categorical(mdata.obs["condition"].to_numpy())
     ad.layers["counts"] = np.asarray(ad.X) * 10
     ad.var["symbol"] = [f"SYM{j}" for j in range(ad.n_vars)]

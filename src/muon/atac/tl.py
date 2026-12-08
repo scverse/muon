@@ -7,7 +7,7 @@ from datetime import datetime
 from glob import glob
 from itertools import islice
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from warnings import warn
 
 import numpy as np
@@ -42,7 +42,7 @@ def lsi(data: AnnData | MuData, scale_embeddings: bool = True, n_comps: int = 50
     if isinstance(data, AnnData):
         adata = data
     elif isinstance(data, MuData) and "atac" in data.mod:
-        adata = data.mod["atac"]
+        adata = cast(AnnData, data.mod["atac"])
     else:
         raise TypeError("Expected AnnData or MuData object with 'atac' modality")
 
@@ -87,7 +87,7 @@ def get_gene_annotation_from_rna(data: AnnData | MuData) -> pd.DataFrame:
     if isinstance(data, AnnData):
         adata = data
     elif isinstance(data, MuData) and "rna" in data.mod:
-        adata = data.mod["rna"]
+        adata = cast(AnnData, data.mod["rna"])
     else:
         raise TypeError("Expected AnnData or MuData object with 'rna' modality")
 
@@ -99,8 +99,8 @@ def get_gene_annotation_from_rna(data: AnnData | MuData) -> pd.DataFrame:
         features.index = adata.var.index
         # Remove genes with no coordinates indicated
         features = features.loc[~features.Start.isnull()]
-        features.Start = features.Start.astype(int)
-        features.End = features.End.astype(int)
+        features["Start"] = features["Start"].astype(int)
+        features["End"] = features["End"].astype(int)
     else:
         raise ValueError(".var object does not have a column named interval")
     return features
@@ -122,7 +122,7 @@ def add_peak_annotation(
     if isinstance(data, AnnData):
         adata = data
     elif isinstance(data, MuData) and "atac" in data.mod:
-        adata = data.mod["atac"]
+        adata = cast(AnnData, data.mod["atac"])
     else:
         raise TypeError("Expected AnnData or MuData object with 'atac' modality")
 
@@ -199,11 +199,11 @@ def add_peak_annotation_gene_names(
         if gene_names is None:
             raise ValueError("`gene_names` has to be provided as a pd.DataFrame when passing an AnnData object.")
     elif isinstance(data, MuData) and "atac" in data.mod:
-        adata = data.mod["atac"]
+        adata = cast(AnnData, data.mod["atac"])
 
         if gene_names is None:
             if "rna" in data.mod:
-                gene_names = data.mod["rna"].var
+                gene_names = cast(pd.DataFrame, data.mod["rna"].var)
             else:
                 raise ValueError("There is no .mod['rna'] modality. Provide `gene_names` as a pd.DataFrame.")
     else:
@@ -270,7 +270,7 @@ def add_genes_peaks_groups(data: AnnData | MuData, add_peak_type: bool = False, 
     if isinstance(data, AnnData):
         adata = data
     elif isinstance(data, MuData) and "atac" in data.mod:
-        adata = data.mod["atac"]
+        adata = cast(AnnData, data.mod["atac"])
     else:
         raise TypeError("Expected AnnData or MuData object with 'atac' modality")
 
@@ -344,7 +344,7 @@ def rank_peaks_groups(
     if isinstance(data, AnnData):
         adata = data
     elif isinstance(data, MuData):
-        adata = data.mod["atac"]
+        adata = cast(AnnData, data.mod["atac"])
     else:
         raise TypeError("Expected AnnData or MuData object with 'atac' modality")
 
@@ -362,7 +362,7 @@ def _parse_motif_ids(filename: str | None = None):
     if filename is None:
         # Use a file from the embedded JASPAR database
         filename = io.BytesIO(pkgutil.get_data(__name__, "_ref/jaspar/motif_to_gene.txt"))  # type: ignore[assignment, arg-type]
-    motifs = pd.read_csv(filename, sep="\t", header=None)
+    motifs = pd.read_csv(filename, sep="\t", header=None)  # type: ignore[arg-type]
     motifs.columns = ["motif_id", "tf_gene_name"]
     motifs = motifs.set_index("motif_id")
 
@@ -424,7 +424,7 @@ def scan_sequences(
     motif_scanner=None,
     matrices=None,
     motifs: Iterable[str] | None = None,
-    motif_meta: pd.DataFrame = None,
+    motif_meta: pd.DataFrame | None = None,
     background: int = 4,
     pvalue: float = 0.0001,
     window_size: int = 10,
@@ -478,13 +478,13 @@ def scan_sequences(
             for r in rs:
                 matches.append((seq, motif, r.pos, r.score))
 
-    matches = pd.DataFrame(matches)
-    matches.columns = ["sequence", "motif_id", "position", "score"]
+    matches = pd.DataFrame(matches)  # type: ignore[assignment]
+    matches.columns = ["sequence", "motif_id", "position", "score"]  # type: ignore[attr-defined]
 
     if motif_meta is not None:
-        matches = matches.set_index("motif_id").join(motif_meta, how="left").reset_index()
+        matches = matches.set_index("motif_id").join(motif_meta, how="left").reset_index()  # type: ignore[attr-defined]
 
-    return matches
+    return matches  # type: ignore[return-value]
 
 
 def get_sequences(data: AnnData | MuData, bed: str, fasta_file: str, bed_file: str | None = None) -> list[str]:
@@ -499,7 +499,7 @@ def get_sequences(data: AnnData | MuData, bed: str, fasta_file: str, bed_file: s
     if isinstance(data, AnnData):
         adata = data
     elif isinstance(data, MuData) and "atac" in data.mod:
-        adata = data.mod["atac"]
+        adata = cast(AnnData, data.mod["atac"])
     else:
         raise TypeError("Expected AnnData or MuData object with 'atac' modality")
 
@@ -548,7 +548,7 @@ def locate_file(data: AnnData | MuData, key: str, file: str) -> None:
     if isinstance(data, AnnData):
         adata = data
     elif isinstance(data, MuData) and "atac" in data.mod:
-        adata = data.mod["atac"]
+        adata = cast(AnnData, data.mod["atac"])
     else:
         raise TypeError("Expected AnnData or MuData object with 'atac' modality")
 
@@ -613,7 +613,7 @@ def locate_fragments(data: AnnData | MuData, fragments: str, return_fragments: b
         if isinstance(data, AnnData):
             adata = data
         elif isinstance(data, MuData) and "atac" in data.mod:
-            adata = data.mod["atac"]
+            adata = cast(AnnData, data.mod["atac"])
         else:
             raise TypeError("Expected AnnData or MuData object with 'atac' modality")
 
@@ -662,7 +662,7 @@ def initialise_default_files(data: AnnData | MuData, path: str | Path) -> None:
     if isinstance(data, AnnData):
         adata = data
     elif isinstance(data, MuData) and "atac" in data.mod:
-        adata = data.mod["atac"]
+        adata = cast(AnnData, data.mod["atac"])
     else:
         raise TypeError("Expected AnnData or MuData object with 'atac' modality")
 
@@ -728,7 +728,7 @@ def count_fragments_features(
     if isinstance(data, AnnData):
         adata = data
     elif isinstance(data, MuData) and "atac" in data.mod:
-        adata = data.mod["atac"]
+        adata = cast(AnnData, data.mod["atac"])
     else:
         raise TypeError("Expected AnnData or MuData object with 'atac' modality")
 
@@ -793,7 +793,7 @@ def count_fragments_features(
         )
 
         for i in tqdm(range(n_features)):  # iterate over features (e.g. genes)
-            if stranded and features.iloc[i, strand_col] == "-":
+            if stranded and features.iloc[i, strand_col] == "-":  # type: ignore[index]
                 f_from = features.iloc[i, start_col] - extend_downstream
                 f_to = features.iloc[i, end_col] + extend_upstream
             else:
@@ -856,7 +856,7 @@ def tss_enrichment(
     if isinstance(data, AnnData):
         adata = data
     elif isinstance(data, MuData) and "atac" in data.mod:
-        adata = data.mod["atac"]
+        adata = cast(AnnData, data.mod["atac"])
     else:
         raise TypeError("Expected AnnData or MuData object with 'atac' modality")
 
@@ -931,7 +931,7 @@ def _tss_pileup(
     n_features = extend_downstream + extend_upstream + 1
 
     # Dictionary with matrix positions
-    obs: pd.DataFrame = adata.obs
+    obs = cast(pd.DataFrame, adata.obs)
     if barcodes and barcodes in adata.obs.columns:
         d = dict(zip(obs.loc[:, barcodes], range(n), strict=True))
     else:
@@ -1027,7 +1027,7 @@ def nucleosome_signal(
     if isinstance(data, AnnData):
         adata = data
     elif isinstance(data, MuData) and "atac" in data.mod:
-        adata = data.mod["atac"]
+        adata = cast(AnnData, data.mod["atac"])
     else:
         raise TypeError("Expected AnnData or MuData object with 'atac' modality")
 
@@ -1044,7 +1044,7 @@ def nucleosome_signal(
     fragments = pysam.TabixFile(adata.uns["files"]["fragments"], parser=pysam.asBed())
 
     # Dictionary with matrix row indices
-    obs: pd.DataFrame = adata.obs
+    obs = cast(pd.DataFrame, adata.obs)
     if barcodes and barcodes in adata.obs.columns:
         d = dict(zip(obs.loc[:, barcodes], range(adata.n_obs), strict=True))
     else:
@@ -1125,12 +1125,12 @@ def fetch_regions_to_df(
             columns=["Chromosome", "Start", "End", "Cell", "Score"],
         )
         if df.shape[0] != 0:
-            df["Feature"] = f.Chromosome + "_" + str(f.Start) + "_" + str(f.End)
+            df["Feature"] = f["Chromosome"] + "_" + str(f["Start"]) + "_" + str(f["End"])
 
             if relative_coordinates:
-                middle = int(f.Start + (f.End - f.Start) / 2)
-                df.Start = df.Start - middle
-                df.End = df.End - middle
+                middle = int(f["Start"] + (f["End"] - f["Start"]) / 2)
+                df["Start"] = df["Start"] - middle
+                df["End"] = df["End"] - middle
 
             dfs.append(df)
 

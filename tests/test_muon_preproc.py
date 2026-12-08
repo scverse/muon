@@ -1,4 +1,5 @@
 from functools import reduce
+from typing import cast
 
 import mudata as md
 import numpy as np
@@ -32,8 +33,8 @@ def test_filter_obs_mdata(mdata: MuData, rng: np.random.Generator) -> None:
     sub = rng.binomial(1, 0.5, md.n_obs).astype(bool)
     mu.pp.filter_obs(md, sub)
     assert md.n_obs == sub.sum()
-    assert md["mod1"].n_obs == mdata.obsm["mod1"][sub].sum()
-    assert md["mod2"].n_obs == mdata.obsm["mod2"][sub].sum()
+    assert md["mod1"].n_obs == mdata.obsm["mod1"][sub].sum()  # type:ignore[union-attr]
+    assert md["mod2"].n_obs == mdata.obsm["mod2"][sub].sum()  # type:ignore[union-attr]
 
 
 def test_filter_obs_mdata_consecutive(mdata: MuData, rng: np.random.Generator) -> None:
@@ -87,7 +88,7 @@ def test_filter_obs_with_obsm_obsp(pbmc3k_processed: AnnData) -> None:
     A_subset = A[A.obs["louvain"] == "B cells"].copy()
     B_subset = B[B.obs["louvain"] == "B cells"].copy()
     mdata = mu.MuData({"A": A, "B": B}, axis=1)
-    mdata.pull_obs("louvain")
+    mdata.pull_obs("louvain")  # type:ignore[arg-type]
     mu.pp.filter_obs(mdata, "louvain", lambda x: x == "B cells")
     assert mdata["B"].n_obs == B_subset.n_obs
     assert mdata["A"].obs["louvain"].unique() == "B cells"
@@ -101,7 +102,7 @@ def test_filter_obs_with_obsm_obsp_explicit(mdata: MuData, rng: np.random.Genera
     mdata["mod1"].obsm["X_normal"] = rng.normal(size=(mdata["mod1"].n_obs, 10))
     mdata["mod2"].obsm["X_normal"] = rng.normal(size=(mdata["mod2"].n_obs, 10))
     mdata.obsm["X_normal"] = rng.normal(size=(mdata.n_obs, 10))
-    selection = mdata.obsm["X_normal"].sum(axis=1) > 0
+    selection: np.ndarray[tuple[int], np.dtype[np.bool]] = mdata.obsm["X_normal"].sum(axis=1) > 0  # type:ignore[union-attr,assignment]
 
     mdata["mod1"].obsp["connectivities"] = rng.normal(size=(mdata["mod1"].n_obs, mdata["mod1"].n_obs))
     mdata["mod2"].obsp["connectivities"] = rng.normal(size=(mdata["mod2"].n_obs, mdata["mod2"].n_obs))
@@ -112,11 +113,11 @@ def test_filter_obs_with_obsm_obsp_explicit(mdata: MuData, rng: np.random.Genera
 
 
 def test_filter_obs_anndata(mdata: MuData, rng: np.random.Generator) -> None:
-    adata = mdata["mod1"]
-    adata.layers["X2"] = adata.X**2
+    adata = cast(AnnData, mdata["mod1"])
+    adata.layers["X2"] = adata.X**2  # type:ignore[operator]
 
     adata.obsm["X_normal"] = rng.normal(size=(adata.n_obs, 10))
-    selection = adata.obsm["X_normal"].sum(axis=1) > 0
+    selection: np.ndarray[tuple[int], np.dtype[np.bool]] = adata.obsm["X_normal"].sum(axis=1) > 0  # type:ignore[union-attr,assignment,attr-defined]
 
     adata.obsp["connectivities"] = rng.normal(size=(adata.n_obs, adata.n_obs))
 
@@ -133,8 +134,8 @@ def test_filter_var_adata(mdata: MuData, rng: np.random.Generator) -> None:
 
 def test_filter_var_mdata(mdata: MuData, rng: np.random.Generator) -> None:
     sub = rng.binomial(1, 0.5, mdata.n_vars).astype(bool)
-    sub_mod1 = mdata.varm["mod1"][sub].sum()
-    sub_mod2 = mdata.varm["mod2"][sub].sum()
+    sub_mod1 = mdata.varm["mod1"][sub].sum()  # type:ignore[union-attr]
+    sub_mod2 = mdata.varm["mod2"][sub].sum()  # type:ignore[union-attr]
     mu.pp.filter_var(mdata, sub)
     assert mdata.n_vars == sub.sum()
     assert mdata["mod1"].n_vars == sub_mod1
@@ -182,7 +183,7 @@ def test_filter_var_with_varm_varp(pbmc3k_processed: AnnData, rng: np.random.Gen
     A_subset = A[:, A_var_sel == 1].copy()
     B_subset = B[:, B_var_sel == 1].copy()
     mdata = mu.MuData({"A": A, "B": B})
-    mdata.pull_var("sel")
+    mdata.pull_var("sel")  # type:ignore[arg-type]
     mu.pp.filter_var(mdata, "sel", lambda y: y == 1)
     assert mdata.shape[1] == int(np.sum(A_var_sel) + np.sum(B_var_sel))
     assert_equal(mdata["A"], A_subset)

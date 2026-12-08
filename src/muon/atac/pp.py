@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Literal, cast
 from warnings import warn
 
 import numpy as np
@@ -48,7 +48,7 @@ def tfidf(
     if isinstance(data, AnnData):
         adata = data
     elif isinstance(data, MuData) and "atac" in data.mod:
-        adata = data.mod["atac"]
+        adata = cast(AnnData, data.mod["atac"])
     else:
         raise TypeError("Expected AnnData or MuData object with 'atac' modality")
 
@@ -128,7 +128,7 @@ def binarize(data: AnnData | MuData) -> None:
     if isinstance(data, AnnData):
         adata = data
     elif isinstance(data, MuData) and "atac" in data.mod:
-        adata = data.mod["atac"]
+        adata = cast(AnnData, data.mod["atac"])
     else:
         raise TypeError("Expected AnnData or MuData object with 'atac' modality")
 
@@ -178,7 +178,7 @@ def scopen(
     if isinstance(data, AnnData):
         adata = data
     elif isinstance(data, MuData) and "atac" in data.mod:
-        adata = data.mod["atac"]
+        adata = cast(AnnData, data.mod["atac"])
     else:
         raise TypeError("Expected AnnData or MuData object with 'atac' modality")
 
