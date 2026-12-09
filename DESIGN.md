@@ -74,7 +74,7 @@ While sticking to the same API on their surface, the functions from these module
 
 There are some rules that functions in those modules try to follow:
 
-1. Stay close to AnnData/MuData-centered worflow as much as possible. The default exprectation is to have it as the first argument of a function, and the function modifies the object in place by default.
+1. Stay close to AnnData/MuData-centered workflow as much as possible. The default expectation is to have it as the first argument of a function, and the function modifies the object in place by default.
 
 1. Accept both AnnData and MuData with default keys for modalities such as `'rna'`, `'atac'`, and `'prot'`.
 
