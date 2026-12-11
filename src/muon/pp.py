@@ -142,18 +142,42 @@ def _sparse_csr_fast_knn(X: csr_matrix | csr_array, n_neighbors: int):
     return csr_array((data, indices, indptr), X.shape)
 
 
-@njit(parallel=True)
+@njit
 def _sparse_csr_ptp_(N: int, indptr: np.ndarray, indices: np.ndarray, data: np.ndarray):
+    n_rows = indptr.size - 1
     minelems = np.zeros((N,), dtype=data.dtype)
     maxelems = np.zeros((N,), dtype=data.dtype)
-    for row in range(indptr.size - 1):
-        cols = indices[indptr[row] : indptr[row + 1]]
-        minelems[cols] = np.minimum(minelems[cols], data[indices[indptr[row] : indptr[row + 1]]])
-        maxelems[cols] = np.maximum(maxelems[cols], data[indices[indptr[row] : indptr[row + 1]]])
+    counts = np.zeros((N,), dtype=np.int64)
+    for row in range(n_rows):
+        for idx in range(indptr[row], indptr[row + 1]):
+            col = indices[idx]
+            val = data[idx]
+            if counts[col] == 0:
+                minelems[col] = val
+                maxelems[col] = val
+            else:
+                if val < minelems[col] or np.isnan(val):
+                    minelems[col] = val
+                if val > maxelems[col] or np.isnan(val):
+                    maxelems[col] = val
+            counts[col] += 1
+    for col in range(N):
+        if counts[col] < n_rows:
+            if counts[col] == 0:
+                minelems[col] = 0
+                maxelems[col] = 0
+            else:
+                if 0 < minelems[col]:
+                    minelems[col] = 0
+                if 0 > maxelems[col]:
+                    maxelems[col] = 0
     return maxelems - minelems
 
 
 def _sparse_csr_ptp(X: csr_matrix | csr_array):
+    if not X.has_canonical_format:
+        X = X.copy()
+        X.sum_duplicates()
     return _sparse_csr_ptp_(X.shape[1], X.indptr, X.indices, X.data)
 
 
@@ -412,10 +436,10 @@ def neighbors(
         # of the bounding box of the data. This can be computed in linear time by just taking
         # the minimal and maximal coordinates of each dimension.
         N = X.shape[0]
-        bbox_norm = np.linalg.norm(_sparse_csr_ptp(X) if issparse(X) else np.ptp(X, axis=0), ord=2)
         lmemory = low_memory if low_memory is not None else N > 50000
         if issparse(X):
             X = X.tocsr()
+            bbox_norm = np.linalg.norm(_sparse_csr_ptp(X), ord=2)
             cmetric: Callable = _jaccard_sparse_euclidean_metric
             metric_kwds = {
                 "X_indices": X.indices,
@@ -428,6 +452,7 @@ def neighbors(
                 "bbox_norm": bbox_norm,
             }
         else:
+            bbox_norm = np.linalg.norm(np.ptp(X, axis=0), ord=2)
             cmetric = _jaccard_euclidean_metric
             metric_kwds = {
                 "X": X,

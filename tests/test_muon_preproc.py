@@ -4,11 +4,14 @@ from typing import cast
 import mudata as md
 import numpy as np
 import pytest
+import scanpy as sc
 from anndata import AnnData
 from anndata.tests.helpers import assert_equal
 from mudata import MuData
+from scipy.sparse import csc_array, csr_array, csr_matrix, sparray, spmatrix
 
 import muon as mu
+from muon.pp import _sparse_csr_ptp
 
 
 @pytest.fixture
@@ -210,3 +213,68 @@ def test_filter_intersect_obs(mdata: MuData, rng: np.random.Generator, empty_X: 
     mu.pp.intersect_obs(mdata)
     assert mdata.n_obs == len(common_obs)
     assert all(mdata.obs_names == common_obs)
+
+
+@pytest.mark.parametrize("sparse_cls", [csr_array, csr_matrix])
+@pytest.mark.parametrize("dtype", [np.float32, np.float64, np.int32, np.int64, np.uint8])
+def test_sparse_csr_ptp_matches_dense(sparse_cls: type[csr_array | csr_matrix], dtype: type[np.number]) -> None:
+    if np.issubdtype(dtype, np.unsignedinteger):
+        dense = np.array([[0, 2, 5, 0, 0], [4, 0, 10, 0, 7], [0, 10, 8, 0, 1]], dtype=dtype)
+    else:
+        dense = np.array([[0, 2, 5, -10, 0, 0], [4, 0, 10, -3, 0, -5], [0, 10, 8, -7, 0, 0]], dtype=dtype)
+    X = sparse_cls(dense)
+    np.testing.assert_array_equal(_sparse_csr_ptp(X), np.ptp(dense, axis=0))
+
+
+def test_sparse_csr_ptp_edge_cases() -> None:
+    # More columns than nnz (previously read out-of-bounds from X.data)
+    wide = np.zeros((3, 100), dtype=np.float64)
+    wide[0, 99] = 7.0
+    wide[2, 50] = -4.0
+    np.testing.assert_array_equal(_sparse_csr_ptp(csr_array(wide)), np.ptp(wide, axis=0))
+
+    # Non-canonical CSR with duplicate (row, col) entries
+    dup = csr_array((np.array([2.0, 3.0, 1.0]), np.array([0, 0, 0]), np.array([0, 2, 3])), shape=(2, 2))
+    assert not dup.has_canonical_format
+    np.testing.assert_array_equal(_sparse_csr_ptp(dup), np.ptp(dup.toarray(), axis=0))
+
+    # NaN propagation matches np.ptp
+    with_nan = np.array([[0.0, 1.0], [np.nan, 3.0]], dtype=np.float64)
+    np.testing.assert_array_equal(_sparse_csr_ptp(csr_array(with_nan)), np.ptp(with_nan, axis=0))
+
+
+def test_neighbors_converts_csc_to_csr_before_ptp(monkeypatch: pytest.MonkeyPatch) -> None:
+    rng = np.random.default_rng(0)
+    x1 = rng.poisson(0.5, size=(40, 12)).astype(np.float64)
+    x2 = rng.poisson(0.5, size=(40, 15)).astype(np.float64)
+
+    def make_mdata(fmt: type[csr_array | csc_array]) -> MuData:
+        a1 = AnnData(fmt(x1))
+        a2 = AnnData(fmt(x2))
+        a1.var_names = [f"m1_{i}" for i in range(x1.shape[1])]
+        a2.var_names = [f"m2_{i}" for i in range(x2.shape[1])]
+        sc.pp.neighbors(a1, use_rep="X", n_neighbors=5, random_state=0)
+        sc.pp.neighbors(a2, use_rep="X", n_neighbors=5, random_state=0)
+        return MuData({"m1": a1, "m2": a2})
+
+    seen_types: list[type] = []
+
+    def checked_ptp(X: csr_matrix | csr_array) -> np.ndarray:
+        seen_types.append(type(X))
+        assert isinstance(X, csr_matrix | csr_array), f"Expected CSR matrix, got {type(X)}"
+        return _sparse_csr_ptp(X)
+
+    monkeypatch.setattr(mu.pp, "_sparse_csr_ptp", checked_ptp)
+
+    mdata_csr = make_mdata(csr_array)
+    mdata_csc = make_mdata(csc_array)
+    mu.pp.neighbors(mdata_csr, n_neighbors=5, n_bandwidth_neighbors=5, n_multineighbors=10, random_state=0)
+    mu.pp.neighbors(mdata_csc, n_neighbors=5, n_bandwidth_neighbors=5, n_multineighbors=10, random_state=0)
+
+    assert len(seen_types) == 4
+    for key in ("distances", "connectivities"):
+        csc_mat = mdata_csc.obsp[key]
+        csr_mat = mdata_csr.obsp[key]
+        assert isinstance(csc_mat, spmatrix | sparray)
+        assert isinstance(csr_mat, spmatrix | sparray)
+        np.testing.assert_allclose(csc_mat.toarray(), csr_mat.toarray())
