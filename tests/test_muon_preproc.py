@@ -8,7 +8,7 @@ import scanpy as sc
 from anndata import AnnData
 from anndata.tests.helpers import assert_equal
 from mudata import MuData
-from scipy.sparse import csc_array, csr_array, csr_matrix
+from scipy.sparse import csc_array, csr_array, csr_matrix, sparray, spmatrix
 
 import muon as mu
 from muon.pp import _sparse_csr_ptp
@@ -272,5 +272,9 @@ def test_neighbors_converts_csc_to_csr_before_ptp(monkeypatch: pytest.MonkeyPatc
     mu.pp.neighbors(mdata_csc, n_neighbors=5, n_bandwidth_neighbors=5, n_multineighbors=10, random_state=0)
 
     assert len(seen_types) == 4
-    np.testing.assert_allclose(mdata_csc.obsp["distances"].toarray(), mdata_csr.obsp["distances"].toarray())
-    np.testing.assert_allclose(mdata_csc.obsp["connectivities"].toarray(), mdata_csr.obsp["connectivities"].toarray())
+    for key in ("distances", "connectivities"):
+        csc_mat = mdata_csc.obsp[key]
+        csr_mat = mdata_csr.obsp[key]
+        assert isinstance(csc_mat, spmatrix | sparray)
+        assert isinstance(csr_mat, spmatrix | sparray)
+        np.testing.assert_allclose(csc_mat.toarray(), csr_mat.toarray())
