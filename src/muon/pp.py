@@ -142,43 +142,31 @@ def _sparse_csr_fast_knn(X: csr_matrix | csr_array, n_neighbors: int):
     return csr_array((data, indices, indptr), X.shape)
 
 
-@njit
-def _sparse_csr_ptp_(N: int, indptr: np.ndarray, indices: np.ndarray, data: np.ndarray):
+@njit(parallel=True)
+def _sparse_csr_ptp_(N: int, indptr: np.ndarray, indices: np.ndarray, data: np.ndarray, typemin: float, typemax: float):
     n_rows = indptr.size - 1
-    minelems = np.zeros((N,), dtype=data.dtype)
-    maxelems = np.zeros((N,), dtype=data.dtype)
-    counts = np.zeros((N,), dtype=np.int64)
+
+    minelems = np.full((N,), typemax, dtype=data.dtype)
+    maxelems = np.full((N,), typemin, dtype=data.dtype)
+    zerocols = np.zeros((N,), dtype=indices.dtype)
+
     for row in range(n_rows):
-        for idx in range(indptr[row], indptr[row + 1]):
-            col = indices[idx]
-            val = data[idx]
-            if counts[col] == 0:
-                minelems[col] = val
-                maxelems[col] = val
-            else:
-                if val < minelems[col] or np.isnan(val):
-                    minelems[col] = val
-                if val > maxelems[col] or np.isnan(val):
-                    maxelems[col] = val
-            counts[col] += 1
-    for col in range(N):
-        if counts[col] < n_rows:
-            if counts[col] == 0:
-                minelems[col] = 0
-                maxelems[col] = 0
-            else:
-                if 0 < minelems[col]:
-                    minelems[col] = 0
-                if 0 > maxelems[col]:
-                    maxelems[col] = 0
+        cols = indices[indptr[row] : indptr[row + 1]]
+        minelems[cols] = np.minimum(minelems[cols], data[indptr[row] : indptr[row + 1]])
+        maxelems[cols] = np.maximum(maxelems[cols], data[indptr[row] : indptr[row + 1]])
+        zerocols[cols] += 1
+
+    mask = zerocols < n_rows
+    maxelems[mask] = np.maximum(maxelems[mask], 0)
+    minelems[mask] = np.minimum(minelems[mask], 0)
     return maxelems - minelems
 
 
 def _sparse_csr_ptp(X: csr_matrix | csr_array):
     if not X.has_canonical_format:
-        X = X.copy()
         X.sum_duplicates()
-    return _sparse_csr_ptp_(X.shape[1], X.indptr, X.indices, X.data)
+    info = np.finfo(X.dtype) if np.issubdtype(X.dtype, np.floating) else np.iinfo(X.dtype)
+    return _sparse_csr_ptp_(X.shape[1], X.indptr, X.indices, X.data, info.min, info.max)
 
 
 def _make_slice_intervals(idx, maxsize=10000):

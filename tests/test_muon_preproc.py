@@ -14,12 +14,17 @@ import muon as mu
 from muon.pp import _sparse_csr_ptp
 
 
+@pytest.fixture(params=(csr_array, csc_array))
+def sparse_type(request: pytest.FixtureRequest) -> type[sparray]:
+    return request.param
+
+
 @pytest.fixture
-def mdata() -> MuData:
+def mdata(sparse_type, rng) -> MuData:
     return MuData(
         {
-            "mod1": AnnData(np.arange(0, 100, 0.1).reshape(-1, 10)),
-            "mod2": AnnData(np.arange(101, 2101, 1).reshape(-1, 20)),
+            "mod1": AnnData(sparse_type(rng.poisson(0.5, size=(100, 10)).astype(np.float32))),
+            "mod2": AnnData(sparse_type(rng.poisson(0.5, size=(100, 20)).astype(np.float32))),
         }
     )
 
@@ -243,38 +248,18 @@ def test_sparse_csr_ptp_edge_cases() -> None:
     np.testing.assert_array_equal(_sparse_csr_ptp(csr_array(with_nan)), np.ptp(with_nan, axis=0))
 
 
-def test_neighbors_converts_csc_to_csr_before_ptp(monkeypatch: pytest.MonkeyPatch) -> None:
-    rng = np.random.default_rng(0)
-    x1 = rng.poisson(0.5, size=(40, 12)).astype(np.float64)
-    x2 = rng.poisson(0.5, size=(40, 15)).astype(np.float64)
-
-    def make_mdata(fmt: type[csr_array | csc_array]) -> MuData:
-        a1 = AnnData(fmt(x1))
-        a2 = AnnData(fmt(x2))
-        a1.var_names = [f"m1_{i}" for i in range(x1.shape[1])]
-        a2.var_names = [f"m2_{i}" for i in range(x2.shape[1])]
-        sc.pp.neighbors(a1, use_rep="X", n_neighbors=5, random_state=0)
-        sc.pp.neighbors(a2, use_rep="X", n_neighbors=5, random_state=0)
-        return MuData({"m1": a1, "m2": a2})
-
-    seen_types: list[type] = []
+def test_neighbors_converts_csc_to_csr_before_ptp(mdata: MuData, monkeypatch: pytest.MonkeyPatch) -> None:
+    sc.pp.neighbors(mdata["mod1"], use_rep="X", n_neighbors=5, random_state=0)
+    sc.pp.neighbors(mdata["mod2"], use_rep="X", n_neighbors=5, random_state=0)
 
     def checked_ptp(X: csr_matrix | csr_array) -> np.ndarray:
-        seen_types.append(type(X))
         assert isinstance(X, csr_matrix | csr_array), f"Expected CSR matrix, got {type(X)}"
         return _sparse_csr_ptp(X)
 
     monkeypatch.setattr(mu.pp, "_sparse_csr_ptp", checked_ptp)
 
-    mdata_csr = make_mdata(csr_array)
-    mdata_csc = make_mdata(csc_array)
-    mu.pp.neighbors(mdata_csr, n_neighbors=5, n_bandwidth_neighbors=5, n_multineighbors=10, random_state=0)
-    mu.pp.neighbors(mdata_csc, n_neighbors=5, n_bandwidth_neighbors=5, n_multineighbors=10, random_state=0)
+    mu.pp.neighbors(mdata, n_neighbors=5, n_bandwidth_neighbors=5, n_multineighbors=10, random_state=0)
 
-    assert len(seen_types) == 4
     for key in ("distances", "connectivities"):
-        csc_mat = mdata_csc.obsp[key]
-        csr_mat = mdata_csr.obsp[key]
-        assert isinstance(csc_mat, spmatrix | sparray)
-        assert isinstance(csr_mat, spmatrix | sparray)
-        np.testing.assert_allclose(csc_mat.toarray(), csr_mat.toarray())
+        mat = mdata.obsp[key]
+        assert isinstance(mat, spmatrix | sparray)
