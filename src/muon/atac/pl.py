@@ -79,7 +79,7 @@ def _average_peaks(
                     tmp_names.append(attr_name)
 
                     if attr_name not in adata.obs.columns:
-                        x[attr_name] = np.asarray(avg_func(matrix[:, np.asarray(p)], axis=1)).reshape(-1)
+                        x[attr_name] = np.asarray(avg_func(matrix[:, np.asarray(p)], axis=1)).reshape(-1)  # type:ignore[index]
 
             else:
                 # No averaging, one plot per peak
