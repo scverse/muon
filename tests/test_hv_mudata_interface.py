@@ -194,10 +194,71 @@ def test_pl_umap_v2(hv: ModuleType, scanpy_v2: None, mdata: MuData) -> None:
 def test_pl_scatter_v2(hv: ModuleType, scanpy_v2: None, mdata: MuData) -> None:
     import muon as mu
 
-    plot = mu.pl.scatter(mdata, x="mod1_g0", y="mod2_g0", color="condition")
+    A = mu.pl.hv_init()
+    kdims = [A.mod["mod1"].X[:, "mod1_g0"], A.mod["mod2"].X[:, "mod2_g0"]]
+    plot = mu.pl.scatter(mdata, kdims, color=A.obs["condition"])
     assert isinstance(plot, hv.Scatter)
     np.testing.assert_allclose(plot.dimension_values(0), mdata.mod["mod1"][:, "mod1_g0"].X.ravel())  # type:ignore[union-attr]
     np.testing.assert_allclose(plot.dimension_values(1), mdata.mod["mod2"][:, "mod2_g0"].X.ravel())  # type:ignore[union-attr]
+
+
+def test_pl_scatter_v2_has_scanpys_signature(scanpy_v2: None) -> None:
+    import inspect
+
+    import muon as mu
+
+    params = inspect.signature(mu.pl.scatter).parameters
+    assert [(p.name, p.kind.name) for p in params.values()] == [
+        ("data", "POSITIONAL_ONLY"),
+        ("kdims", "POSITIONAL_OR_KEYWORD"),
+        ("vdims", "POSITIONAL_OR_KEYWORD"),
+        ("color", "KEYWORD_ONLY"),
+    ]
+
+
+def test_pl_scatter_v2_several_colours_and_vdims(hv: ModuleType, scanpy_v2: None, mdata: MuData) -> None:
+    import muon as mu
+
+    A = mu.pl.hv_init()
+    kdims = [A.obsm["X_joint"][:, 0], A.obsm["X_joint"][:, 1]]
+    plot = mu.pl.scatter(mdata, kdims, [A.obs["score"]], color=[A.obs["condition"], A.obs["score"]])
+    assert isinstance(plot, hv.Layout)
+    assert len(plot) == 2
+
+
+def test_pl_hv_init_v2_returns_a_mudata_accessor(hv: ModuleType, scanpy_v2: None) -> None:
+    from hv_anndata import AdDim
+    from mudata.acc import MuAcc
+
+    import muon as mu
+
+    A = mu.pl.hv_init()
+    assert isinstance(A, MuAcc)
+    assert isinstance(A.obs["condition"], AdDim)
+    assert isinstance(A.mod["mod1"].X[:, "mod1_g0"], AdDim)
+
+
+def test_pl_scatter_default_preset_is_the_legacy_function() -> None:
+    import inspect
+
+    import muon as mu
+
+    params = inspect.signature(mu.pl.scatter).parameters
+    assert list(params)[:4] == ["data", "x", "y", "color"]
+
+
+def test_pl_hv_init_needs_the_v2_preset() -> None:
+    import muon as mu
+
+    with pytest.raises(AttributeError, match="ScanpyV2Preview"):
+        mu.pl.hv_init  # noqa: B018
+
+
+def test_pl_unknown_attribute() -> None:
+    import muon as mu
+
+    with pytest.raises(AttributeError, match="no attribute 'nope'"):
+        mu.pl.nope  # noqa: B018
 
 
 def test_pl_v2_options_are_holoviews_options(hv: ModuleType, scanpy_v2: None, mdata: MuData) -> None:
@@ -225,7 +286,8 @@ def _column(ad: AnnData, j: int, layer: str | None = None) -> np.ndarray:
 def test_pl_scatter_v2_anndata_variables(hv: ModuleType, scanpy_v2: None, adata: AnnData) -> None:
     import muon as mu
 
-    plot = mu.pl.scatter(adata, x="mod1_g0", y="mod1_g1", color="condition")
+    A = sc.pl.hv_init(None)  # AnnData has its own accessor; `mu.pl.hv_init()` is for MuData
+    plot = mu.pl.scatter(adata, [A.X[:, "mod1_g0"], A.X[:, "mod1_g1"]], color=A.obs["condition"])
     assert isinstance(plot, hv.Scatter)
     np.testing.assert_allclose(plot.dimension_values(0), _column(adata, 0))
     np.testing.assert_allclose(plot.dimension_values(1), _column(adata, 1))
@@ -235,19 +297,12 @@ def test_pl_scatter_v2_anndata_variables(hv: ModuleType, scanpy_v2: None, adata:
 def test_pl_scatter_v2_anndata_layers(hv: ModuleType, scanpy_v2: None, adata: AnnData) -> None:
     import muon as mu
 
-    plot = mu.pl.scatter(adata, x="mod1_g0", y="mod1_g1", color="mod1_g2", layers="counts")
+    A = sc.pl.hv_init(None)
+    kdims = [A.layers["counts"][:, "mod1_g0"], A.layers["counts"][:, "mod1_g1"]]
+    plot = mu.pl.scatter(adata, kdims, color=A.layers["counts"][:, "mod1_g2"])
     assert isinstance(plot, hv.Scatter)
     for dim, j in enumerate((0, 1, 2)):
         np.testing.assert_allclose(plot.dimension_values(dim), _column(adata, j, "counts"))
-
-
-def test_pl_scatter_v2_anndata_gene_symbols(hv: ModuleType, scanpy_v2: None, adata: AnnData) -> None:
-    import muon as mu
-
-    plot = mu.pl.scatter(adata, x="SYM0", y="SYM1", gene_symbols="symbol")
-    assert isinstance(plot, hv.Scatter)
-    np.testing.assert_allclose(plot.dimension_values(0), _column(adata, 0))
-    np.testing.assert_allclose(plot.dimension_values(1), _column(adata, 1))
 
 
 def test_pl_embedding_v2_anndata_variable_colour(hv: ModuleType, scanpy_v2: None, adata: AnnData) -> None:
@@ -266,7 +321,7 @@ def test_pl_v2_anndata_ambiguous_name(hv: ModuleType, scanpy_v2: None, adata: An
 
     adata.obs["mod1_g0"] = 1.0
     with pytest.raises(ValueError, match="both an .obs column and a variable"):
-        mu.pl.scatter(adata, x="mod1_g0", y="mod1_g1")
+        mu.pl.embedding(adata, basis="umap", color="mod1_g0")
 
 
 def test_pl_v2_anndata_unknown_name_and_layer(hv: ModuleType, scanpy_v2: None, adata: AnnData) -> None:
@@ -301,3 +356,26 @@ def test_pl_v2_tools_can_be_overridden(hv: ModuleType, scanpy_v2: None, mdata: M
 
     plot = mu.pl.embedding(mdata, basis="mod1:umap", color="condition", tools=["pan"])
     assert not any(isinstance(t, HoverTool) for t in hv.render(plot, backend="bokeh").tools)
+
+
+def test_pl_scatter_v2_misaligned_modality(hv: ModuleType, scanpy_v2: None) -> None:
+    """Cells that a modality lacks are gaps, and the others sit at their global position."""
+    import muon as mu
+
+    a = AnnData(np.arange(12, dtype="float32").reshape(6, 2))
+    a.obs_names = list("abcdef")
+    a.var_names = ["g0", "g1"]
+    b = AnnData(100 + np.arange(8, dtype="float32").reshape(4, 2))  # lacks cells b and e, and is reordered
+    b.obs_names = list("fcad")
+    b.var_names = ["h0", "h1"]
+    mdata = MuData({"a": a, "b": b})
+    assert list(mdata.obs_names) == list("abcdef")
+
+    A = mu.pl.hv_init()
+    plot = mu.pl.scatter(mdata, [A.mod["a"].X[:, "g0"], A.mod["b"].X[:, "h0"]])
+    x = np.ma.masked_invalid(plot.dimension_values(0))  # a gap is a mask or a NaN
+    y = np.ma.masked_invalid(plot.dimension_values(1))
+    np.testing.assert_array_equal(np.ma.getmaskarray(x), False)
+    np.testing.assert_array_equal(np.ma.getmaskarray(y), [False, True, False, False, True, False])
+    # b holds the cells f, c, a, d, with the values 100, 102, 104, 106 in its first column
+    np.testing.assert_allclose(y.compressed(), [104, 102, 106, 100])
