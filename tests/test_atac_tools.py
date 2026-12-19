@@ -87,3 +87,17 @@ def test_count_fragments_features(tmp_path: Path) -> None:
         adata, annotation, extend_upstream=0, extend_downstream=5000, count_reads=True
     ).X
     assert np.all(result.toarray() == np.asarray([[30, 0], [0, 60]]))
+
+
+def test_parse_motif_matrices_preserves_trailing_pfm_chars(tmp_path: Path) -> None:
+    pfm = "10 0 0 0\n0 10 0 0\n0 0 10 0\n0 0 0 10\n"
+    expected = ["MA0139.1", "ctcf", "motif_up", "foxm", "foo."]
+    files: list[str] = []
+    for name in expected:
+        path = tmp_path / f"{name}.pfm"
+        path.write_text(pfm, encoding="utf-8")
+        files.append(str(path))
+
+    result = ac.tl._parse_motif_matrices(files=files)
+    assert result["motifs"] == expected
+    assert len(result["matrices"]) == len(expected)
