@@ -389,7 +389,7 @@ def _parse_motif_matrices(files: list[str] | None = None, background: int | Iter
         bg = background
     matrices = [MOODS.parsers.pfm_to_log_odds(pfm_file, bg, pseudocount) for pfm_file in files]
 
-    return {"motifs": [os.path.basename(f).rstrip(".pfm") for f in files], "matrices": matrices}
+    return {"motifs": [os.path.basename(f).removesuffix(".pfm") for f in files], "matrices": matrices}
 
 
 def _prepare_motif_scanner(
