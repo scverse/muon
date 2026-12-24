@@ -297,15 +297,18 @@ def add_genes_peaks_groups(data: AnnData | MuData, add_peak_type: bool = False, 
             raise KeyError("Peak annotation has to contain 'distance' column.")
         columns.append("distance")
         adata.uns["rank_genes_groups"]["distance"] = {}
-        annotation.distance = annotation.distance.astype(str)  # in order to join as strings
     peaks_genes = annotation.reset_index(drop=False).loc[:, ["peak", *columns]].set_index("peak")
+    if add_distance:
+        peaks_genes["distance"] = peaks_genes["distance"].astype(str)  # in order to join as strings
 
     adata.uns["rank_genes_groups"]["genes"] = {}
     for i in adata.uns["rank_genes_groups"]["names"].dtype.names:
         ann_ordered = (
             pd.DataFrame(adata.uns["rank_genes_groups"]["names"][i])
             .rename({0: "peak"}, axis=1)
-            .join(peaks_genes, on="peak", how="inner", sort=False)
+            # Keep peaks without annotation, so that the rows match the ones in 'names'
+            .join(peaks_genes, on="peak", how="left", sort=False)
+            .fillna("")
             .groupby("peak", sort=False)
             .agg(", ".join)
         )
