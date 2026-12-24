@@ -800,7 +800,7 @@ def count_fragments_features(
                 f_from = features.iloc[i, start_col] - extend_upstream
                 f_to = features.iloc[i, end_col] + extend_downstream
 
-            for fr in fragments.fetch(features.iloc[i, chr_col], f_from, f_to):
+            for fr in fragments.fetch(features.iloc[i, chr_col], max(f_from, 0), f_to):
                 try:
                     ind = adata.obs.index.get_loc(fr.name)  # cell barcode (e.g. GTCAGTCAGTCAGTCA-1)
                     mx.rows[i].append(ind)
@@ -951,7 +951,7 @@ def _tss_pileup(
     for i in tqdm(range(features.shape[0]), desc="Fetching Regions..."):  # iterate over features (e.g. genes)
         f = features.iloc[i]
         tss_start = f.Start - extend_upstream  # First position of the TSS region
-        for fr in fragments.fetch(f.Chromosome, f.Start - extend_upstream, f.Start + extend_downstream):
+        for fr in fragments.fetch(f.Chromosome, max(tss_start, 0), f.Start + extend_downstream):
             try:
                 rowind = d[fr.name]  # cell barcode (e.g. GTCAGTCAGTCAGTCA-1)
                 score = int(fr.score)  # number of cuts per fragment (e.g. 2)
@@ -1119,7 +1119,7 @@ def fetch_regions_to_df(
     dfs = []
     for i in tqdm(range(n_features), desc="Fetching Regions..."):  # iterate over features (e.g. genes)
         f = features.iloc[i]
-        fr = fragments.fetch(f.Chromosome, f.Start - extend_upstream, f.End + extend_downstream)
+        fr = fragments.fetch(f.Chromosome, max(f.Start - extend_upstream, 0), f.End + extend_downstream)
         df = pd.DataFrame(
             [(x.contig, x.start, x.end, x.name, x.score) for x in fr],
             columns=["Chromosome", "Start", "End", "Cell", "Score"],

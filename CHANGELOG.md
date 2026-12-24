@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning][].
   color=None)`, and takes accessor references instead of names. `x`, `y`, `layers`, `gene_symbols`, `use_raw` and extra
   keyword arguments are gone. The signature without the preset is unchanged. `pl.embedding` is not affected.
 
+### Fixed
+
+- `atac.tl.count_fragments_features`, `atac.tl.tss_enrichment` and `atac.tl.fetch_regions_to_df` no longer fail for
+  features whose extended region starts before the beginning of the chromosome.
+
 ## [0.2.2]
 
 ### Added

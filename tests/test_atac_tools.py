@@ -101,3 +101,25 @@ def test_parse_motif_matrices_preserves_trailing_pfm_chars(tmp_path: Path) -> No
     result = ac.tl._parse_motif_matrices(files=files)
     assert result["motifs"] == expected
     assert len(result["matrices"]) == len(expected)
+
+
+def test_regions_beyond_chromosome_start(tmp_path: Path) -> None:
+    """Regions extended past the start of the chromosome should be cut off there."""
+    fragments_file = tmp_path / "fragments.tsv"
+    fragments_file.write_text("chr1\t100\t300\tcell1\t1\nchr1\t650\t1300\tcell2\t2\n")
+    fragments = pysam.tabix_index(str(fragments_file), preset="bed")
+    adata = AnnData(np.zeros((2, 1)))
+    adata.obs_names = ["cell1", "cell2"]
+    ac.tl.locate_fragments(adata, fragments)
+    features = pd.DataFrame({"Chromosome": ["chr1"], "Start": [500], "End": [700]}, index=["gene"])
+
+    counts = ac.tl.count_fragments_features(adata, features)
+    assert counts.X.toarray().tolist() == [[1], [1]]
+
+    # The TSS at 500 is in the middle of the pileup, at column 1000
+    pileup = ac.tl._tss_pileup(adata, features).X
+    assert np.flatnonzero(pileup[0]).tolist() == list(range(600, 800))
+    assert np.flatnonzero(pileup[1]).tolist() == list(range(1150, 1800))
+
+    regions = ac.tl.fetch_regions_to_df(fragments, features, extend_upstream=1000)
+    assert regions["Cell"].tolist() == ["cell1", "cell2"]
