@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning][].
   color=None)`, and takes accessor references instead of names. `x`, `y`, `layers`, `gene_symbols`, `use_raw` and extra
   keyword arguments are gone. The signature without the preset is unchanged. `pl.embedding` is not affected.
 
+### Fixed
+
+- `atac.pp.tfidf` returns 0 instead of NaN for cells without counts if the input is dense.
+- `atac.pp.binarize` now also works on views of sparse data.
+
 ## [0.2.2]
 
 ### Added
