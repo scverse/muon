@@ -6,6 +6,7 @@ import pandas as pd
 import pysam
 import pytest
 from anndata import AnnData
+from anndata.tests.helpers import asarray
 from scipy.sparse import csr_array
 
 import muon.atac as ac
@@ -114,10 +115,10 @@ def test_regions_beyond_chromosome_start(tmp_path: Path) -> None:
     features = pd.DataFrame({"Chromosome": ["chr1"], "Start": [500], "End": [700]}, index=["gene"])
 
     counts = ac.tl.count_fragments_features(adata, features)
-    assert counts.X.toarray().tolist() == [[1], [1]]
+    assert asarray(counts.X).tolist() == [[1], [1]]
 
     # The TSS at 500 is in the middle of the pileup, at column 1000
-    pileup = ac.tl._tss_pileup(adata, features).X
+    pileup = asarray(ac.tl._tss_pileup(adata, features).X)
     assert np.flatnonzero(pileup[0]).tolist() == list(range(600, 800))
     assert np.flatnonzero(pileup[1]).tolist() == list(range(1150, 1800))
 
