@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from anndata import AnnData
-from anndata.tests.helpers import assert_equal
+from anndata.tests.helpers import asarray, assert_equal
 from scipy.sparse import csr_array
 
 from muon import atac as ac
@@ -84,10 +84,10 @@ def test_tfidf_from_layer(adata, expected_tfidf, log_tf, log_idf):
 
 @pytest.mark.parametrize("dtype", [np.float32, np.int64])
 def test_tfidf_empty_cell(sparse: bool, log_tf: bool, log_idf: bool, dtype: type) -> None:
-    x = np.array([[1, 2, 0], [0, 0, 0], [3, 0, 0]], dtype=dtype)
+    x: np.ndarray = np.array([[1, 2, 0], [0, 0, 0], [3, 0, 0]], dtype=dtype)
     adata = AnnData(csr_array(x) if sparse else x)
     ac.pp.tfidf(adata, log_tf=log_tf, log_idf=log_idf)
-    result = adata.X.toarray()
+    result = asarray(adata.X)
     assert np.isfinite(result).all()
     assert (result[1] == 0).all()
 
@@ -98,7 +98,6 @@ def test_binarize(sparse: bool, view: bool) -> None:
     parent = AnnData(csr_array(x) if sparse else x.copy())
     adata = parent[:, :] if view else parent
     ac.pp.binarize(adata)
-    result = adata.X.toarray() if sparse else adata.X
-    np.testing.assert_array_equal(result, x != 0)
+    np.testing.assert_array_equal(asarray(adata.X), x != 0)
     if view:
-        assert_equal(parent.X.toarray() if sparse else parent.X, x)
+        np.testing.assert_array_equal(asarray(parent.X), x)
