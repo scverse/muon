@@ -84,6 +84,7 @@ def tfidf(
         tf = n_peaks @ counts
     else:
         n_peaks = np.asarray(counts.sum(axis=1)).reshape(-1, 1)
+        n_peaks[n_peaks == 0] = 1  # cells without counts stay 0
         tf = counts / n_peaks
 
     if scale_factor is not None and scale_factor != 0 and scale_factor != 1:
@@ -131,6 +132,8 @@ def binarize(data: AnnData | MuData) -> None:
         adata = cast(AnnData, data.mod["atac"])
     else:
         raise TypeError("Expected AnnData or MuData object with 'atac' modality")
+
+    view_to_actual(adata)
 
     counts: np.ndarray | spmatrix = adata.X
     if counts is None:
