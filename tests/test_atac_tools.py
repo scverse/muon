@@ -101,3 +101,35 @@ def test_parse_motif_matrices_preserves_trailing_pfm_chars(tmp_path: Path) -> No
     result = ac.tl._parse_motif_matrices(files=files)
     assert result["motifs"] == expected
     assert len(result["matrices"]) == len(expected)
+
+
+@pytest.mark.parametrize("n_genes", [None, 2])
+def test_rank_peaks_groups_missing_annotation(n_genes: int | None) -> None:
+    """Genes should be next to their peaks when some peaks are not annotated."""
+    peaks = [f"chr1:{i}00-{i}50" for i in range(1, 5)]
+    x = np.random.default_rng(0).random((20, 4))
+    x[:10, 3] += 10
+    x[10:, 0] += 10
+    adata = AnnData(x, obs={"group": ["a"] * 10 + ["b"] * 10})
+    adata.obs["group"] = adata.obs["group"].astype("category")
+    adata.var_names = peaks
+    # The last peak is not in the annotation, and the first one has two genes
+    annotation = pd.DataFrame(
+        {
+            "peak": [peaks[0], *peaks[:3]],
+            "gene": ["G1a", "G1b", "G2", "G3"],
+            "distance": [0, 10, 20, 30],
+            "peak_type": ["promoter", "distal", "distal", "distal"],
+        }
+    )
+    ac.tl.add_peak_annotation(adata, annotation)
+    ac.tl.rank_peaks_groups(adata, "group", method="t-test", n_genes=n_genes, add_peak_type=True, add_distance=True)
+
+    genes = {peaks[0]: "G1a, G1b", peaks[1]: "G2", peaks[2]: "G3", peaks[3]: ""}
+    distances = {peaks[0]: "0, 10", peaks[1]: "20", peaks[2]: "30", peaks[3]: ""}
+    ranked = adata.uns["rank_genes_groups"]
+    for group in ("a", "b"):
+        assert ranked["genes"][group].tolist() == [genes[p] for p in ranked["names"][group]]
+        assert ranked["distance"][group].tolist() == [distances[p] for p in ranked["names"][group]]
+    # The annotation itself is not changed
+    assert adata.uns["atac"]["peak_annotation"]["distance"].tolist() == [0, 10, 20, 30]

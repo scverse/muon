@@ -23,6 +23,12 @@ and this project adheres to [Semantic Versioning][].
   color=None)`, and takes accessor references instead of names. `x`, `y`, `layers`, `gene_symbols`, `use_raw` and extra
   keyword arguments are gone. The signature without the preset is unchanged. `pl.embedding` is not affected.
 
+### Fixed
+
+- `atac.tl.add_genes_peaks_groups` and `atac.tl.rank_peaks_groups` no longer shift gene names, peak types and distances to
+  the wrong peaks when some ranked peaks have no annotation, and no longer convert the distances in the peak annotation
+  table to strings.
+
 ## [0.2.2]
 
 ### Added
